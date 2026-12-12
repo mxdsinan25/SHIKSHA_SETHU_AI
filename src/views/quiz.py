@@ -18,21 +18,21 @@ from src.views import render_study_material_panel
 
 
 def render_quiz_view(client: GeminiClient | None) -> None:
-    """Render the 5-question AI Quiz Generator and Smart Answer Evaluation view."""
+    """Render the customizable AI Quiz Generator and Smart Answer Evaluation view."""
     st.subheader("Practice Quiz & Smart Answer Evaluation")
     st.caption(
-        "Generate a 5-question quiz directly from your uploaded study notes or any topic, "
-        "and get detailed coaching on every incorrect answer."
+        "Choose how many questions you want, generate a quiz from your uploaded study notes "
+        "or any topic, and get detailed coaching on every incorrect answer."
     )
 
     notes_text, note_name = render_study_material_panel("quiz", client=client)
 
-    col_topic, col_diff, col_lang = st.columns([2, 1, 1])
+    col_topic, col_diff, col_lang, col_count = st.columns([2, 1, 1, 1])
     with col_topic:
         topic_placeholder = (
             f"Optional: focus area inside '{note_name}' (or leave blank to quiz the whole file)"
             if note_name
-            else "Enter a topic for your 5-question quiz..."
+            else "Enter a topic for your quiz..."
         )
         topic = st.text_input(
             "Quiz Topic",
@@ -54,15 +54,28 @@ def render_quiz_view(client: GeminiClient | None) -> None:
             index=SUPPORTED_LANGUAGES.index(st.session_state.get("preferred_language", "English")),
             key="quiz_language_field",
         )
+    with col_count:
+        num_questions = int(
+            st.number_input(
+                "No. of Questions",
+                min_value=1,
+                max_value=25,
+                value=int(st.session_state.get("preferred_num_questions", 5)),
+                step=1,
+                key="quiz_num_questions_field",
+                help="Enter how many questions you want in this quiz (1 to 25).",
+            )
+        )
 
     st.session_state.preferred_difficulty = difficulty
     st.session_state.preferred_language = language
+    st.session_state.preferred_num_questions = num_questions
     st.session_state.active_topic = topic.strip()
 
     btn_label = (
-        f"Generate 5-Question Quiz from Notes ({language})"
+        f"Generate {num_questions}-Question Quiz from Notes ({language})"
         if notes_text and not topic.strip()
-        else f"Generate 5-Question Quiz in {language}"
+        else f"Generate {num_questions}-Question Quiz in {language}"
     )
 
     if st.button(
@@ -75,30 +88,41 @@ def render_quiz_view(client: GeminiClient | None) -> None:
         if not effective_topic and not notes_text:
             st.warning("Please upload study notes or enter a quiz topic first.")
         elif client is not None:
-            with st.spinner(f"Creating 5 questions on '{effective_topic}' in {language}..."):
+            with st.spinner(
+                f"Creating {num_questions} question(s) on '{effective_topic}' in {language}..."
+            ):
                 try:
                     quiz, model_used = client.generate_quiz(
                         topic=effective_topic,
                         difficulty=difficulty,
                         language=language,
-                        num_questions=5,
+                        num_questions=num_questions,
                         notes_text=notes_text,
                     )
                     st.session_state.quiz_data = quiz
                     st.session_state.quiz_model_used = model_used
                     st.session_state.quiz_results = None
+                    st.session_state.quiz_generation_id = (
+                        int(st.session_state.get("quiz_generation_id", 0)) + 1
+                    )
                     st.rerun()
                 except RuntimeError as err:
                     st.error(str(err))
 
     quiz: QuizResponse | None = st.session_state.get("quiz_data")
     if quiz is None:
-        st.info("Upload study notes or enter a topic, then click **Generate 5-Question Quiz**.")
+        st.info(
+            f"Upload study notes or enter a topic, pick how many questions you want, "
+            f"and click **Generate {num_questions}-Question Quiz**."
+        )
         return
 
     st.divider()
-    st.markdown(f"### Quiz: {quiz.topic} ({quiz.language} • {quiz.difficulty})")
+    st.markdown(
+        f"### Quiz: {quiz.topic} ({len(quiz.questions)} Questions • {quiz.language} • {quiz.difficulty})"
+    )
 
+    gen_id = int(st.session_state.get("quiz_generation_id", 0))
     with st.form("quiz_attempt_form"):
         selected_indices: list[int] = []
         for idx, q in enumerate(quiz.questions):
@@ -107,7 +131,7 @@ def render_quiz_view(client: GeminiClient | None) -> None:
                 label=f"Question {idx + 1}",
                 options=list(range(len(q.options))),
                 format_func=lambda opt_idx, opts=q.options: opts[opt_idx],
-                key=f"quiz_q_{idx}_{quiz.topic}_{quiz.language}",
+                key=f"quiz_q_{gen_id}_{idx}",
                 label_visibility="collapsed",
             )
             selected_indices.append(int(choice) if choice is not None else 0)

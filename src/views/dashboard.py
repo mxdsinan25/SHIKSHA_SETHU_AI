@@ -38,7 +38,7 @@ def render_dashboard_view() -> None:
     with perf_tab:
         quizzes_df = get_quiz_attempts()
         if quizzes_df.empty:
-            st.info("Take a 5-question quiz in **AI Quiz & Evaluation** to see your progress here.")
+            st.info("Take a quiz in **AI Quiz & Evaluation** to see your progress here.")
         else:
             chart_col, weak_col = st.columns([3, 2])
 

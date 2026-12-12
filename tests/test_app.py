@@ -213,9 +213,9 @@ class GeminiClientTests(unittest.TestCase):
             self.assertEqual(exp, "Grounded explanation")
 
             quiz, model_used = client.generate_quiz(
-                "OS Notes", "Beginner", "Hindi", notes_text="Coffman conditions..."
+                "OS Notes", "Beginner", "Hindi", num_questions=3, notes_text="Coffman conditions..."
             )
-            self.assertEqual(len(quiz.questions), 5)
+            self.assertEqual(len(quiz.questions), 3)
             self.assertEqual(model_used, "gemini-3.5-flash-lite")
 
             fb, fb_model = client.explain_wrong_answer(

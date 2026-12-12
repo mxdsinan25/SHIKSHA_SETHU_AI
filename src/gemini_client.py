@@ -268,6 +268,7 @@ Instructions:
         notes_text: str = "",
     ) -> tuple[QuizResponse, str]:
         """Generate structured multiple-choice questions from a topic or uploaded notes."""
+        target_count = max(1, min(int(num_questions), 25))
         notes_block = (
             "\nSource Study Notes (base the questions directly on these notes):\n"
             f"\"\"\"\n{notes_text.strip()[:14000]}\n\"\"\"\n"
@@ -276,16 +277,17 @@ Instructions:
         )
         topic_line = topic.strip() or "Uploaded Study Notes"
         prompt = f"""
-Create a {num_questions}-question multiple-choice quiz for a student studying:
+Create a {target_count}-question multiple-choice quiz for a student studying:
 Topic: {topic_line}
 Difficulty: {difficulty}
 Language: {language}
 {notes_block}
 Requirements:
-1. Write every question, all 4 options, and the concept_tag in {language}.
-2. Each question must have exactly 4 distinct options and a valid correct_index (0, 1, 2, or 3).
-3. Test conceptual understanding and practical application from the material rather than rote trivia.
-4. Keep difficulty aligned with "{difficulty}".
+1. Generate EXACTLY {target_count} unique question(s) in the `questions` list.
+2. Write every question, all 4 options, and the concept_tag in {language}.
+3. Each question must have exactly 4 distinct options and a valid correct_index (0, 1, 2, or 3).
+4. Test conceptual understanding and practical application from the material rather than rote trivia.
+5. Keep difficulty aligned with "{difficulty}".
 """.strip()
 
         def _invoke(model_name: str) -> QuizResponse:
@@ -300,7 +302,12 @@ Requirements:
             )
             if not response.text:
                 raise RuntimeError("Gemini returned an empty quiz.")
-            return QuizResponse.model_validate_json(response.text)
+            parsed = QuizResponse.model_validate_json(response.text)
+            if len(parsed.questions) > target_count:
+                parsed = parsed.model_copy(
+                    update={"questions": parsed.questions[:target_count]}
+                )
+            return parsed
 
         return self._execute_with_fallback(_invoke)
 

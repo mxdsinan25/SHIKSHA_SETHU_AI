@@ -57,10 +57,12 @@ def _init_session_state() -> None:
         "last_uploaded_sig": "",
         "preferred_language": "English",
         "preferred_difficulty": "Beginner",
+        "preferred_num_questions": 5,
         "tutor_explanation": "",
         "tutor_chat": [],
         "quiz_data": None,
         "quiz_results": None,
+        "quiz_generation_id": 0,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
