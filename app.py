@@ -130,9 +130,7 @@ def main() -> None:
     with st.sidebar:
         st.markdown(f"### 👋 {current_user['full_name']}")
         st.caption(f"Signed in as `@{current_user['username']}`")
-        if st.button("Sign Out", use_container_width=True):
-            _sign_out()
-            st.rerun()
+        st.button("Sign Out", key="sign_out_btn", use_container_width=True, on_click=_sign_out)
 
         st.divider()
         st.markdown("**Workspace**")
