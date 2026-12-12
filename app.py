@@ -51,6 +51,7 @@ def _init_session_state() -> None:
         "quiz_data": None,
         "quiz_results": None,
         "quiz_generation_id": 0,
+        "quiz_attempt_id": 0,
     }
     for key, value in defaults.items():
         if key not in st.session_state:

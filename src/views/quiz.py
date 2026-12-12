@@ -17,6 +17,13 @@ from src.gemini_client import (
 from src.views import render_study_material_panel
 
 
+def _clear_quiz_attempt() -> None:
+    """Clear selected quiz options and evaluation results so the user can re-attempt."""
+    st.session_state.quiz_results = None
+    st.session_state.quiz_attempt_id = int(st.session_state.get("quiz_attempt_id", 0)) + 1
+    st.toast("Quiz options and results cleared! Ready to attempt again.", icon="🔄")
+
+
 def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
     """Render the customizable AI Quiz Generator and Smart Answer Evaluation view."""
     st.subheader("Practice Quiz & Smart Answer Evaluation")
@@ -105,6 +112,7 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
                     st.session_state.quiz_generation_id = (
                         int(st.session_state.get("quiz_generation_id", 0)) + 1
                     )
+                    st.session_state.quiz_attempt_id = 0
                     st.toast(f"Generated {len(quiz.questions)} questions!", icon="📝")
                     st.rerun()
                 except RuntimeError as err:
@@ -124,18 +132,20 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
     )
 
     gen_id = int(st.session_state.get("quiz_generation_id", 0))
+    attempt_id = int(st.session_state.get("quiz_attempt_id", 0))
     with st.form("quiz_attempt_form"):
-        selected_indices: list[int] = []
+        selected_indices: list[int | None] = []
         for idx, q in enumerate(quiz.questions):
             st.markdown(f"**Q{idx + 1}. {q.question}**")
             choice = st.radio(
                 label=f"Question {idx + 1}",
                 options=list(range(len(q.options))),
+                index=None,
                 format_func=lambda opt_idx, opts=q.options: opts[opt_idx],
-                key=f"quiz_q_{gen_id}_{idx}",
+                key=f"quiz_q_{gen_id}_{attempt_id}_{idx}",
                 label_visibility="collapsed",
             )
-            selected_indices.append(int(choice) if choice is not None else 0)
+            selected_indices.append(int(choice) if choice is not None else None)
             st.write("")
 
         submitted = st.form_submit_button(
@@ -149,6 +159,13 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
             st.error("Gemini API key is required for personalized answer evaluation.")
             return
 
+        unanswered = [idx + 1 for idx, val in enumerate(selected_indices) if val is None]
+        if unanswered:
+            missing_list = ", ".join(f"Q{num}" for num in unanswered)
+            st.warning(f"Please select an option for all questions before submitting ({missing_list}).")
+            return
+
+        resolved_indices: list[int] = [int(val) for val in selected_indices]  # type: ignore[arg-type]
         total = len(quiz.questions)
         correct_count = 0
         weak_concepts: list[str] = []
@@ -157,7 +174,7 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
         wrong_indices = [
             idx
             for idx, q in enumerate(quiz.questions)
-            if selected_indices[idx] != q.correct_index
+            if resolved_indices[idx] != q.correct_index
         ]
 
         feedback_by_idx: dict[int, WrongAnswerFeedback] = {}
@@ -174,7 +191,7 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
                             language=quiz.language,
                             question=q.question,
                             options=q.options,
-                            chosen_index=selected_indices[idx],
+                            chosen_index=resolved_indices[idx],
                             correct_index=q.correct_index,
                         )
                         feedback_by_idx[idx] = fb
@@ -186,7 +203,7 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
                         )
 
         for idx, q in enumerate(quiz.questions):
-            chosen_idx = selected_indices[idx]
+            chosen_idx = resolved_indices[idx]
             is_correct = chosen_idx == q.correct_index
             if is_correct:
                 correct_count += 1
@@ -233,9 +250,16 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
 
 
 def _render_quiz_results(results: dict[str, object]) -> None:
-    """Display quiz score metrics and per-question personalized coaching."""
+    """Display quiz score metrics, per-question coaching, and Clear Quiz action."""
     st.divider()
-    st.markdown("### Evaluation Results")
+    res_head, res_action = st.columns([3.5, 1.2], vertical_alignment="center")
+    res_head.markdown("### Evaluation Results")
+    res_action.button(
+        "Clear Quiz",
+        key="clear_quiz_top_btn",
+        use_container_width=True,
+        on_click=_clear_quiz_attempt,
+    )
 
     score = int(results["score"])  # type: ignore[arg-type]
     total = int(results["total"])  # type: ignore[arg-type]
@@ -279,3 +303,11 @@ def _render_quiz_results(results: dict[str, object]) -> None:
                     st.markdown(f"**Why that choice was wrong:** {fb.why_wrong}")
                     st.markdown(f"**How the concept works:** {fb.correct_concept}")
                     st.info(f"💡 **How to remember:** {fb.memory_tip}")
+
+    st.write("")
+    st.button(
+        "Clear Quiz",
+        key="clear_quiz_bottom_btn",
+        use_container_width=True,
+        on_click=_clear_quiz_attempt,
+    )
