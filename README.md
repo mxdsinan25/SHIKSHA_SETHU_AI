@@ -83,11 +83,11 @@ SHIKSH_SETU_AI/
 
 ---
 
-## Team Members & Contributions
+## Team Members & Contribution
 
 | Team Member | Role | Contributions |
 | :--- | :--- | :--- |
-| Member 1 (Placeholder) | Team Lead & Architecture | Problem framing, system architecture, integration & live demo |
-| Member 2 (Placeholder) | Gemini AI Engineer | `src/gemini_client.py`, prompt design & structured JSON quiz schemas |
-| Member 3 (Placeholder) | Frontend / Streamlit Developer | `app.py`, `src/views/tutor.py`, `src/views/quiz.py`, UI/UX polish |
-| Member 4 (Placeholder) | Backend & Analytics Developer | `src/database.py`, SQLite CRUD operations & `src/views/dashboard.py` |
+| Mohammed sinan (Placeholder) | Team Lead & Architecture | Problem framing, system architecture, integration & live demo |
+| Charan  (Placeholder) | Gemini AI Engineer | `src/gemini_client.py`, prompt design & structured JSON quiz schemas |
+| Praneeth (Placeholder) | Frontend / Streamlit Developer | `app.py`, `src/views/tutor.py`, `src/views/quiz.py`, UI/UX polish |
+| Dheeraj (Placeholder) | Backend & Analytics Developer | `src/database.py`, SQLite CRUD operations & `src/views/dashboard.py` |
