@@ -133,7 +133,7 @@ def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
 
     gen_id = int(st.session_state.get("quiz_generation_id", 0))
     attempt_id = int(st.session_state.get("quiz_attempt_id", 0))
-    with st.form("quiz_attempt_form"):
+    with st.form(f"quiz_attempt_form_{gen_id}_{attempt_id}"):
         selected_indices: list[int | None] = []
         for idx, q in enumerate(quiz.questions):
             st.markdown(f"**Q{idx + 1}. {q.question}**")

@@ -187,8 +187,8 @@ def render_study_material_panel(
 
         with library_col:
             notes_df = get_uploaded_notes(user_id=user_id)
-            options: list[int] = [0]
-            labels: dict[int, str] = {0: "None (Use typed topic only)"}
+            options: list[int] = []
+            labels: dict[int, str] = {}
             if not notes_df.empty:
                 for _, row in notes_df.iterrows():
                     nid = int(row["id"])
@@ -198,27 +198,28 @@ def render_study_material_panel(
                         f"{row['unit_count']} {row['unit_label']})"
                     )
 
-            current_id = st.session_state.get("active_note_id", 0)
-            default_idx = options.index(current_id) if current_id in options else 0
+            current_id = int(st.session_state.get("active_note_id", 0) or 0)
+            default_idx = options.index(current_id) if current_id in options else None
             selected_id = st.selectbox(
                 "Or pick from your saved notes",
                 options=options,
                 index=default_idx,
+                placeholder="Select a saved note (blank)...",
                 format_func=lambda oid: labels[oid],
                 key=f"{key_prefix}_saved_note_select",
             )
-            if selected_id != current_id:
-                if selected_id == 0:
-                    st.session_state.active_note_id = 0
-                    st.session_state.active_note_name = ""
-                    st.session_state.active_notes_text = ""
-                else:
-                    note = get_note_by_id(selected_id, user_id=user_id)
-                    if note is not None:
-                        st.session_state.active_note_id = int(note["id"])
-                        st.session_state.active_note_name = str(note["filename"])
-                        st.session_state.active_notes_text = str(note["content"])
-                        st.toast(f"Selected {note['filename']}", icon="📚")
+            if selected_id is None and current_id != 0:
+                st.session_state.active_note_id = 0
+                st.session_state.active_note_name = ""
+                st.session_state.active_notes_text = ""
+                st.rerun()
+            elif selected_id is not None and selected_id != current_id:
+                note = get_note_by_id(int(selected_id), user_id=user_id)
+                if note is not None:
+                    st.session_state.active_note_id = int(note["id"])
+                    st.session_state.active_note_name = str(note["filename"])
+                    st.session_state.active_notes_text = str(note["content"])
+                    st.toast(f"Selected {note['filename']}", icon="📚")
                 st.rerun()
 
         active_text = st.session_state.get("active_notes_text", "")

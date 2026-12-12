@@ -110,6 +110,17 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
                 conn.execute(
                     f"ALTER TABLE {table} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1"
                 )
+        # Clean up any legacy duplicate saved-note rows per user and filename.
+        conn.execute(
+            """
+            DELETE FROM uploaded_notes
+            WHERE id NOT IN (
+                SELECT MAX(id)
+                FROM uploaded_notes
+                GROUP BY user_id, LOWER(TRIM(filename))
+            )
+            """
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -405,10 +416,42 @@ def save_uploaded_note(
     user_id: int = 1,
     db_path: Path = DEFAULT_DB_PATH,
 ) -> int:
-    """Persist an uploaded study-notes document to SQLite."""
+    """Persist an uploaded study-notes document once per user (updating if re-uploaded)."""
     init_db(db_path)
     timestamp = _utc_now()
+    clean_name = filename.strip()
     with get_connection(db_path) as conn:
+        existing = conn.execute(
+            """
+            SELECT id FROM uploaded_notes
+            WHERE user_id = ? AND LOWER(TRIM(filename)) = LOWER(?)
+            ORDER BY id DESC LIMIT 1
+            """,
+            (user_id, clean_name),
+        ).fetchone()
+
+        if existing is not None:
+            note_id = int(existing["id"])
+            conn.execute(
+                """
+                UPDATE uploaded_notes
+                SET filename = ?, file_type = ?, unit_count = ?, unit_label = ?,
+                    char_count = ?, content = ?, uploaded_at = ?
+                WHERE id = ?
+                """,
+                (
+                    clean_name,
+                    file_type,
+                    int(unit_count),
+                    unit_label,
+                    int(char_count),
+                    content,
+                    timestamp,
+                    note_id,
+                ),
+            )
+            return note_id
+
         cursor = conn.execute(
             """
             INSERT INTO uploaded_notes (
@@ -418,7 +461,7 @@ def save_uploaded_note(
             """,
             (
                 user_id,
-                filename.strip(),
+                clean_name,
                 file_type,
                 int(unit_count),
                 unit_label,

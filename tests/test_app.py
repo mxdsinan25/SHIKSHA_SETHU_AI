@@ -135,6 +135,17 @@ class DatabaseTests(unittest.TestCase):
                 db_path=db_path,
             )
             self.assertGreater(note_id, 0)
+            # Re-uploading the same filename for the same user must update, not duplicate
+            duplicate_id = save_uploaded_note(
+                filename="unit1.pdf",
+                file_type="PDF",
+                unit_count=4,
+                unit_label="pages",
+                char_count=140,
+                content="Updated CPU scheduling notes",
+                db_path=db_path,
+            )
+            self.assertEqual(duplicate_id, note_id)
             self.assertEqual(len(get_uploaded_notes(db_path=db_path)), 1)
             self.assertEqual(get_note_by_id(note_id, db_path=db_path)["filename"], "unit1.pdf")
 
