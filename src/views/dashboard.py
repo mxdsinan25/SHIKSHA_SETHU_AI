@@ -18,12 +18,12 @@ from src.database import (
 )
 
 
-def render_dashboard_view() -> None:
+def render_dashboard_view(user_id: int = 1) -> None:
     """Render metrics, performance charts, weak topics, and study materials."""
     st.subheader("Learning Progress Dashboard")
     st.caption("Track your uploaded study notes, studied topics, quiz scores, and weak areas.")
 
-    summary = get_dashboard_summary()
+    summary = get_dashboard_summary(user_id=user_id)
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Topics Learned", summary["total_topics_learned"])
@@ -36,7 +36,7 @@ def render_dashboard_view() -> None:
     )
 
     with perf_tab:
-        quizzes_df = get_quiz_attempts()
+        quizzes_df = get_quiz_attempts(user_id=user_id)
         if quizzes_df.empty:
             st.info("Take a quiz in **AI Quiz & Evaluation** to see your progress here.")
         else:
@@ -99,14 +99,15 @@ def render_dashboard_view() -> None:
                 key="delete_quiz_id",
             )
             if del_col2.button("Delete Quiz Attempt"):
-                if delete_quiz_attempt(int(selected_quiz_id)):
+                if delete_quiz_attempt(int(selected_quiz_id), user_id=user_id):
+                    st.toast("Quiz attempt deleted.", icon="🗑️")
                     st.success(f"Deleted quiz attempt #{int(selected_quiz_id)}.")
                     st.rerun()
                 else:
                     st.warning("Quiz attempt ID not found.")
 
     with notes_tab:
-        notes_df = get_uploaded_notes()
+        notes_df = get_uploaded_notes(user_id=user_id)
         if notes_df.empty:
             st.info(
                 "No study notes uploaded yet. Upload a PDF, Word, Text, or PowerPoint file "
@@ -127,42 +128,45 @@ def render_dashboard_view() -> None:
                 key="dashboard_note_id",
             )
             if n_col2.button("Open in Tutor", use_container_width=True):
-                note = get_note_by_id(int(selected_note_id))
+                note = get_note_by_id(int(selected_note_id), user_id=user_id)
                 if note is not None:
                     st.session_state.active_note_id = int(note["id"])
                     st.session_state.active_note_name = str(note["filename"])
                     st.session_state.active_notes_text = str(note["content"])
                     st.session_state.active_topic = ""
                     st.session_state.nav_page = "Smart AI Tutor"
+                    st.toast(f"Opened {note['filename']} in Tutor", icon="📖")
                     st.rerun()
                 else:
                     st.warning("Note ID not found.")
 
             if n_col3.button("Quiz on This Note", use_container_width=True):
-                note = get_note_by_id(int(selected_note_id))
+                note = get_note_by_id(int(selected_note_id), user_id=user_id)
                 if note is not None:
                     st.session_state.active_note_id = int(note["id"])
                     st.session_state.active_note_name = str(note["filename"])
                     st.session_state.active_notes_text = str(note["content"])
                     st.session_state.active_topic = ""
                     st.session_state.nav_page = "AI Quiz & Evaluation"
+                    st.toast(f"Loaded {note['filename']} for Quiz", icon="📝")
                     st.rerun()
                 else:
                     st.warning("Note ID not found.")
 
             if n_col4.button("Delete Note", use_container_width=True):
-                if delete_uploaded_note(int(selected_note_id)):
+                if delete_uploaded_note(int(selected_note_id), user_id=user_id):
                     if st.session_state.get("active_note_id") == int(selected_note_id):
                         st.session_state.active_note_id = 0
                         st.session_state.active_note_name = ""
                         st.session_state.active_notes_text = ""
+                    st.toast("Study note deleted.", icon="🗑️")
                     st.success(f"Deleted note #{int(selected_note_id)}.")
                     st.rerun()
                 else:
                     st.warning("Note ID not found.")
 
     with topics_tab:
-        topics_df = get_topics_studied()
+        topics_df = get_topics_studied(user_id=user_id)
         if topics_df.empty:
             st.info("No topics studied yet. Start in **Smart AI Tutor**!")
         else:
@@ -180,15 +184,17 @@ def render_dashboard_view() -> None:
                 key="delete_topic_id",
             )
             if t_col2.button("Delete Topic Log"):
-                if delete_topic_studied(int(topic_id_del)):
+                if delete_topic_studied(int(topic_id_del), user_id=user_id):
+                    st.toast("Topic log deleted.", icon="🗑️")
                     st.success(f"Deleted topic log #{int(topic_id_del)}.")
                     st.rerun()
                 else:
                     st.warning("Topic log ID not found.")
             if t_col3.button("Reset All Progress"):
-                reset_all_progress()
+                reset_all_progress(user_id=user_id)
                 st.session_state.active_note_id = 0
                 st.session_state.active_note_name = ""
                 st.session_state.active_notes_text = ""
+                st.toast("Progress reset.", icon="🔄")
                 st.success("All study history and notes cleared.")
                 st.rerun()

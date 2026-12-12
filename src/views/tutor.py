@@ -15,7 +15,7 @@ from src.gemini_client import (
 from src.views import render_study_material_panel
 
 
-def render_tutor_view(client: GeminiClient | None) -> None:
+def render_tutor_view(client: GeminiClient | None, user_id: int = 1) -> None:
     """Render the Smart AI Tutor and regional-language follow-up Q&A view."""
     st.subheader("Smart AI Tutor")
     st.caption(
@@ -23,7 +23,7 @@ def render_tutor_view(client: GeminiClient | None) -> None:
         "in your preferred language at your own pace."
     )
 
-    notes_text, note_name = render_study_material_panel("tutor", client=client)
+    notes_text, note_name = render_study_material_panel("tutor", client=client, user_id=user_id)
 
     col_topic, col_diff, col_lang = st.columns([2, 1, 1])
     with col_topic:
@@ -97,7 +97,9 @@ def render_tutor_view(client: GeminiClient | None) -> None:
                         difficulty=difficulty,
                         language=language,
                         summary_notes=explanation,
+                        user_id=user_id,
                     )
+                    st.toast("Explanation ready!", icon="💡")
                 except RuntimeError as err:
                     st.error(str(err))
 

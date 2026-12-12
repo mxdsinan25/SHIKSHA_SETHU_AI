@@ -13,6 +13,14 @@ from docx import Document
 from PIL import Image, ImageDraw
 from pptx import Presentation
 
+from src.auth import (
+    SECURITY_QUESTIONS,
+    AuthError,
+    authenticate_user,
+    get_recovery_question,
+    register_user,
+    reset_password_with_answer,
+)
 from src.database import (
     delete_quiz_attempt,
     delete_topic_studied,
@@ -125,8 +133,8 @@ class DatabaseTests(unittest.TestCase):
                 db_path=db_path,
             )
             self.assertGreater(note_id, 0)
-            self.assertEqual(len(get_uploaded_notes(db_path)), 1)
-            self.assertEqual(get_note_by_id(note_id, db_path)["filename"], "unit1.pdf")
+            self.assertEqual(len(get_uploaded_notes(db_path=db_path)), 1)
+            self.assertEqual(get_note_by_id(note_id, db_path=db_path)["filename"], "unit1.pdf")
 
             topic_id = log_topic_studied(
                 topic="CPU Scheduling",
@@ -136,7 +144,7 @@ class DatabaseTests(unittest.TestCase):
                 db_path=db_path,
             )
             self.assertTrue(update_topic_notes(topic_id, "Updated note", db_path=db_path))
-            self.assertEqual(len(get_topics_studied(db_path)), 1)
+            self.assertEqual(len(get_topics_studied(db_path=db_path)), 1)
 
             quiz_id = save_quiz_attempt(
                 topic="CPU Scheduling",
@@ -147,10 +155,10 @@ class DatabaseTests(unittest.TestCase):
                 weak_concepts=["Time quantum"],
                 db_path=db_path,
             )
-            quizzes_df = get_quiz_attempts(db_path)
+            quizzes_df = get_quiz_attempts(db_path=db_path)
             self.assertEqual(quizzes_df.iloc[0]["percentage"], 60.0)
 
-            summary = get_dashboard_summary(db_path)
+            summary = get_dashboard_summary(db_path=db_path)
             self.assertEqual(summary["notes_uploaded"], 1)
             self.assertEqual(summary["total_topics_learned"], 1)
             self.assertEqual(summary["quizzes_taken"], 1)
@@ -158,8 +166,8 @@ class DatabaseTests(unittest.TestCase):
             self.assertTrue(delete_uploaded_note(note_id, db_path=db_path))
             self.assertTrue(delete_quiz_attempt(quiz_id, db_path=db_path))
             self.assertTrue(delete_topic_studied(topic_id, db_path=db_path))
-            reset_all_progress(db_path)
-            self.assertTrue(get_uploaded_notes(db_path).empty)
+            reset_all_progress(db_path=db_path)
+            self.assertTrue(get_uploaded_notes(db_path=db_path).empty)
 
 
 class GeminiClientTests(unittest.TestCase):
@@ -228,6 +236,78 @@ class GeminiClientTests(unittest.TestCase):
             )
             self.assertEqual(fb_model, "gemini-3.5-flash-lite")
             self.assertIn("Deadlock", fb.correct_concept)
+
+
+class AuthTests(unittest.TestCase):
+    """Verify registration, login, forgot-password recovery, and user scoping."""
+
+    def test_register_login_and_forgot_password_flow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            db_path = Path(tmp_dir) / "test_auth.db"
+            init_db(db_path)
+
+            user = register_user(
+                full_name="Ananya Rao",
+                username="ananya",
+                password="secret123",
+                security_question=SECURITY_QUESTIONS[0],
+                security_answer="Physics",
+                db_path=db_path,
+            )
+            self.assertEqual(user["username"], "ananya")
+
+            # Duplicate username rejected
+            with self.assertRaises(AuthError):
+                register_user(
+                    full_name="Another",
+                    username="ananya",
+                    password="secret123",
+                    security_question=SECURITY_QUESTIONS[0],
+                    security_answer="Math",
+                    db_path=db_path,
+                )
+
+            # Authenticate by full name and by username
+            auth_by_name = authenticate_user("Ananya Rao", "secret123", db_path=db_path)
+            self.assertEqual(auth_by_name["id"], user["id"])
+
+            with self.assertRaises(AuthError):
+                authenticate_user("ananya", "wrongpass", db_path=db_path)
+
+            # Forgot password flow
+            question = get_recovery_question("ananya", db_path=db_path)
+            self.assertEqual(question, SECURITY_QUESTIONS[0])
+
+            with self.assertRaises(AuthError):
+                reset_password_with_answer(
+                    identifier="ananya",
+                    security_answer="WrongSubject",
+                    new_password="newpassword99",
+                    db_path=db_path,
+                )
+
+            reset_password_with_answer(
+                identifier="ananya",
+                security_answer="physics",
+                new_password="newpassword99",
+                db_path=db_path,
+            )
+            logged_in = authenticate_user("ananya", "newpassword99", db_path=db_path)
+            self.assertEqual(logged_in["full_name"], "Ananya Rao")
+
+            # User isolation check
+            save_uploaded_note(
+                filename="user1_notes.txt",
+                file_type="TXT",
+                unit_count=2,
+                unit_label="lines",
+                char_count=20,
+                content="Hello",
+                user_id=int(user["id"]),
+                db_path=db_path,
+            )
+            self.assertEqual(len(get_uploaded_notes(user_id=int(user["id"]), db_path=db_path)), 1)
+            self.assertEqual(len(get_uploaded_notes(user_id=999, db_path=db_path)), 0)
 
 
 if __name__ == "__main__":

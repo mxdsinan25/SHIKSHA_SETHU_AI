@@ -6,6 +6,8 @@ import streamlit as st
 
 from src.database import get_dashboard_summary, init_db
 from src.gemini_client import DEFAULT_MODEL, GeminiClient, GeminiConfigError, has_valid_api_key
+from src.styles import inject_aesthetic_theme
+from src.views.auth import render_auth_view
 from src.views.dashboard import render_dashboard_view
 from src.views.quiz import render_quiz_view
 from src.views.tutor import render_tutor_view
@@ -23,32 +25,13 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-HERO_CSS = """
-<style>
-    .shiksha-banner {
-        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%);
-        color: #FFFFFF;
-        padding: 1.1rem 1.5rem;
-        border-radius: 12px;
-        margin-bottom: 1rem;
-    }
-    .shiksha-banner h1 {
-        margin: 0;
-        font-size: 1.8rem;
-        color: #FFFFFF;
-    }
-    .shiksha-banner p {
-        margin: 0.25rem 0 0 0;
-        opacity: 0.92;
-        font-size: 0.98rem;
-    }
-</style>
-"""
-
 
 def _init_session_state() -> None:
     """Initialize shared Streamlit session state keys."""
     defaults = {
+        "current_user": None,
+        "recovery_identifier": "",
+        "recovery_question": "",
         "nav_page": "Smart AI Tutor",
         "active_topic": "",
         "active_note_id": 0,
@@ -75,11 +58,25 @@ def _load_gemini_client() -> GeminiClient:
     return GeminiClient(default_model=DEFAULT_MODEL)
 
 
+def _sign_out() -> None:
+    """Clear active user session cleanly."""
+    st.session_state.current_user = None
+    st.session_state.active_note_id = 0
+    st.session_state.active_note_name = ""
+    st.session_state.active_notes_text = ""
+    st.session_state.last_uploaded_sig = ""
+    st.session_state.tutor_explanation = ""
+    st.session_state.tutor_chat = []
+    st.session_state.quiz_data = None
+    st.session_state.quiz_results = None
+    st.toast("Signed out cleanly.", icon="👋")
+
+
 def main() -> None:
     """Run the Shiksha Setu AI 2.0 Streamlit application."""
     init_db()
     _init_session_state()
-    st.markdown(HERO_CSS, unsafe_allow_html=True)
+    inject_aesthetic_theme()
 
     st.markdown(
         """
@@ -103,21 +100,37 @@ def main() -> None:
             "(copy `.env.example`) and add `GEMINI_API_KEY=your_api_key_here`, then refresh."
         )
 
+    current_user = st.session_state.get("current_user")
+    if current_user is None:
+        render_auth_view()
+        return
+
+    user_id = int(current_user["id"])
+
     with st.sidebar:
-        st.title("Workspace")
+        st.markdown(f"### 👋 {current_user['full_name']}")
+        st.caption(f"Signed in as `@{current_user['username']}`")
+        if st.button("Sign Out", use_container_width=True):
+            _sign_out()
+            st.rerun()
+
+        st.divider()
+        st.markdown("**Workspace**")
         selected_page = st.radio(
             "Navigate",
             options=PAGES,
             index=PAGES.index(st.session_state.nav_page),
             label_visibility="collapsed",
         )
-        st.session_state.nav_page = selected_page
+        if selected_page != st.session_state.nav_page:
+            st.session_state.nav_page = selected_page
+            st.toast(f"Opened {selected_page}", icon="✨")
 
         if st.session_state.get("active_note_name"):
             st.info(f"Active Notes: **{st.session_state.active_note_name}**")
 
         st.divider()
-        summary = get_dashboard_summary()
+        summary = get_dashboard_summary(user_id=user_id)
         st.caption("Your Study Summary")
         s1, s2 = st.columns(2)
         s1.metric("Notes", summary["notes_uploaded"])
@@ -130,11 +143,11 @@ def main() -> None:
             st.error("API Key Missing (.env)")
 
     if selected_page == "Smart AI Tutor":
-        render_tutor_view(client)
+        render_tutor_view(client, user_id=user_id)
     elif selected_page == "AI Quiz & Evaluation":
-        render_quiz_view(client)
+        render_quiz_view(client, user_id=user_id)
     else:
-        render_dashboard_view()
+        render_dashboard_view(user_id=user_id)
 
 
 if __name__ == "__main__":

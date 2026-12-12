@@ -17,7 +17,7 @@ from src.gemini_client import (
 from src.views import render_study_material_panel
 
 
-def render_quiz_view(client: GeminiClient | None) -> None:
+def render_quiz_view(client: GeminiClient | None, user_id: int = 1) -> None:
     """Render the customizable AI Quiz Generator and Smart Answer Evaluation view."""
     st.subheader("Practice Quiz & Smart Answer Evaluation")
     st.caption(
@@ -25,7 +25,7 @@ def render_quiz_view(client: GeminiClient | None) -> None:
         "or any topic, and get detailed coaching on every incorrect answer."
     )
 
-    notes_text, note_name = render_study_material_panel("quiz", client=client)
+    notes_text, note_name = render_study_material_panel("quiz", client=client, user_id=user_id)
 
     col_topic, col_diff, col_lang, col_count = st.columns([2, 1, 1, 1])
     with col_topic:
@@ -105,6 +105,7 @@ def render_quiz_view(client: GeminiClient | None) -> None:
                     st.session_state.quiz_generation_id = (
                         int(st.session_state.get("quiz_generation_id", 0)) + 1
                     )
+                    st.toast(f"Generated {len(quiz.questions)} questions!", icon="📝")
                     st.rerun()
                 except RuntimeError as err:
                     st.error(str(err))
@@ -212,6 +213,7 @@ def render_quiz_view(client: GeminiClient | None) -> None:
             score=correct_count,
             total_questions=total,
             weak_concepts=weak_concepts,
+            user_id=user_id,
         )
 
         st.session_state.quiz_results = {
@@ -220,7 +222,9 @@ def render_quiz_view(client: GeminiClient | None) -> None:
             "pct": pct,
             "language": quiz.language,
             "items": detailed_items,
+            "celebrate": pct >= 80.0,
         }
+        st.toast(f"Quiz graded: {correct_count}/{total} ({pct}%)", icon="🎯")
         st.rerun()
 
     results = st.session_state.get("quiz_results")
@@ -243,6 +247,10 @@ def _render_quiz_results(results: dict[str, object]) -> None:
     m2.metric("Accuracy", f"{pct}%")
     m3.metric("Correct", score)
     m4.metric("Needs Review", wrong_count)
+
+    if results.get("celebrate"):
+        st.balloons()
+        results["celebrate"] = False
 
     if pct >= 80:
         st.success("Great mastery! Your quiz score has been saved to your dashboard.")

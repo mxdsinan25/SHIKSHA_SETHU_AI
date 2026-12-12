@@ -12,6 +12,7 @@ from src.gemini_client import GeminiClient
 def render_study_material_panel(
     key_prefix: str,
     client: GeminiClient | None = None,
+    user_id: int = 1,
 ) -> tuple[str, str]:
     """Render an upload/select panel for text/image PDF, Word, Text, or PPTX study notes.
 
@@ -55,12 +56,14 @@ def render_study_material_panel(
                                 unit_label=parsed.unit_label,
                                 char_count=parsed.char_count,
                                 content=parsed.text,
+                                user_id=user_id,
                             )
                             st.session_state.last_uploaded_sig = file_sig
                             st.session_state.active_note_id = note_id
                             st.session_state.active_note_name = parsed.filename
                             st.session_state.active_notes_text = parsed.text
                             method_tag = " via AI Vision OCR" if parsed.used_ai_vision else ""
+                            st.toast(f"Loaded {parsed.filename}!", icon="📄")
                             st.success(
                                 f"Loaded **{parsed.filename}** ({parsed.file_type}{method_tag}, "
                                 f"{parsed.unit_count} {parsed.unit_label}, {parsed.char_count:,} chars)"
@@ -69,7 +72,7 @@ def render_study_material_panel(
                             st.error(str(err))
 
         with library_col:
-            notes_df = get_uploaded_notes()
+            notes_df = get_uploaded_notes(user_id=user_id)
             options: list[int] = [0]
             labels: dict[int, str] = {0: "None (Use typed topic only)"}
             if not notes_df.empty:
@@ -96,11 +99,12 @@ def render_study_material_panel(
                     st.session_state.active_note_name = ""
                     st.session_state.active_notes_text = ""
                 else:
-                    note = get_note_by_id(selected_id)
+                    note = get_note_by_id(selected_id, user_id=user_id)
                     if note is not None:
                         st.session_state.active_note_id = int(note["id"])
                         st.session_state.active_note_name = str(note["filename"])
                         st.session_state.active_notes_text = str(note["content"])
+                        st.toast(f"Selected {note['filename']}", icon="📚")
                 st.rerun()
 
         active_text = st.session_state.get("active_notes_text", "")
