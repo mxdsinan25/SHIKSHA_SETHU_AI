@@ -1,0 +1,249 @@
+"""AI Quiz Generator & Smart Answer Evaluation UI."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import streamlit as st
+
+from src.database import save_quiz_attempt
+from src.gemini_client import (
+    DIFFICULTY_LEVELS,
+    SUPPORTED_LANGUAGES,
+    GeminiClient,
+    QuizResponse,
+    WrongAnswerFeedback,
+)
+from src.views import render_study_material_panel
+
+
+def render_quiz_view(client: GeminiClient | None) -> None:
+    """Render the 5-question AI Quiz Generator and Smart Answer Evaluation view."""
+    st.subheader("Practice Quiz & Smart Answer Evaluation")
+    st.caption(
+        "Generate a 5-question quiz directly from your uploaded study notes or any topic, "
+        "and get detailed coaching on every incorrect answer."
+    )
+
+    notes_text, note_name = render_study_material_panel("quiz")
+
+    col_topic, col_diff, col_lang = st.columns([2, 1, 1])
+    with col_topic:
+        topic_placeholder = (
+            f"Optional: focus area inside '{note_name}' (or leave blank to quiz the whole file)"
+            if note_name
+            else "Enter a topic for your 5-question quiz..."
+        )
+        topic = st.text_input(
+            "Quiz Topic",
+            value=st.session_state.get("active_topic", ""),
+            placeholder=topic_placeholder,
+            key="quiz_topic_field",
+        )
+    with col_diff:
+        difficulty = st.selectbox(
+            "Difficulty Level",
+            options=DIFFICULTY_LEVELS,
+            index=DIFFICULTY_LEVELS.index(st.session_state.get("preferred_difficulty", "Beginner")),
+            key="quiz_difficulty_field",
+        )
+    with col_lang:
+        language = st.selectbox(
+            "Quiz Language",
+            options=SUPPORTED_LANGUAGES,
+            index=SUPPORTED_LANGUAGES.index(st.session_state.get("preferred_language", "English")),
+            key="quiz_language_field",
+        )
+
+    st.session_state.preferred_difficulty = difficulty
+    st.session_state.preferred_language = language
+    st.session_state.active_topic = topic.strip()
+
+    btn_label = (
+        f"Generate 5-Question Quiz from Notes ({language})"
+        if notes_text and not topic.strip()
+        else f"Generate 5-Question Quiz in {language}"
+    )
+
+    if st.button(
+        btn_label,
+        type="primary",
+        use_container_width=True,
+        disabled=client is None,
+    ):
+        effective_topic = topic.strip() or (Path(note_name).stem if note_name else "")
+        if not effective_topic and not notes_text:
+            st.warning("Please upload study notes or enter a quiz topic first.")
+        elif client is not None:
+            with st.spinner(f"Creating 5 questions on '{effective_topic}' in {language}..."):
+                try:
+                    quiz, model_used = client.generate_quiz(
+                        topic=effective_topic,
+                        difficulty=difficulty,
+                        language=language,
+                        num_questions=5,
+                        notes_text=notes_text,
+                    )
+                    st.session_state.quiz_data = quiz
+                    st.session_state.quiz_model_used = model_used
+                    st.session_state.quiz_results = None
+                    st.rerun()
+                except RuntimeError as err:
+                    st.error(str(err))
+
+    quiz: QuizResponse | None = st.session_state.get("quiz_data")
+    if quiz is None:
+        st.info("Upload study notes or enter a topic, then click **Generate 5-Question Quiz**.")
+        return
+
+    st.divider()
+    st.markdown(f"### Quiz: {quiz.topic} ({quiz.language} • {quiz.difficulty})")
+
+    with st.form("quiz_attempt_form"):
+        selected_indices: list[int] = []
+        for idx, q in enumerate(quiz.questions):
+            st.markdown(f"**Q{idx + 1}. {q.question}**")
+            choice = st.radio(
+                label=f"Question {idx + 1}",
+                options=list(range(len(q.options))),
+                format_func=lambda opt_idx, opts=q.options: opts[opt_idx],
+                key=f"quiz_q_{idx}_{quiz.topic}_{quiz.language}",
+                label_visibility="collapsed",
+            )
+            selected_indices.append(int(choice) if choice is not None else 0)
+            st.write("")
+
+        submitted = st.form_submit_button(
+            "Submit Quiz & Evaluate Answers",
+            type="primary",
+            use_container_width=True,
+        )
+
+    if submitted:
+        if client is None:
+            st.error("Gemini API key is required for personalized answer evaluation.")
+            return
+
+        total = len(quiz.questions)
+        correct_count = 0
+        weak_concepts: list[str] = []
+        detailed_items: list[dict[str, object]] = []
+
+        wrong_indices = [
+            idx
+            for idx, q in enumerate(quiz.questions)
+            if selected_indices[idx] != q.correct_index
+        ]
+
+        feedback_by_idx: dict[int, WrongAnswerFeedback] = {}
+        if wrong_indices:
+            with st.spinner(
+                f"Grading quiz and preparing {quiz.language} feedback "
+                f"for {len(wrong_indices)} missed question(s)..."
+            ):
+                for idx in wrong_indices:
+                    q = quiz.questions[idx]
+                    try:
+                        fb, _ = client.explain_wrong_answer(
+                            topic=quiz.topic,
+                            language=quiz.language,
+                            question=q.question,
+                            options=q.options,
+                            chosen_index=selected_indices[idx],
+                            correct_index=q.correct_index,
+                        )
+                        feedback_by_idx[idx] = fb
+                    except RuntimeError as err:
+                        feedback_by_idx[idx] = WrongAnswerFeedback(
+                            why_wrong=f"Could not fetch detailed AI feedback: {err}",
+                            correct_concept=f"Correct option: {q.options[q.correct_index]}",
+                            memory_tip="Review this section in the Smart AI Tutor.",
+                        )
+
+        for idx, q in enumerate(quiz.questions):
+            chosen_idx = selected_indices[idx]
+            is_correct = chosen_idx == q.correct_index
+            if is_correct:
+                correct_count += 1
+            else:
+                weak_concepts.append(q.concept_tag)
+
+            detailed_items.append(
+                {
+                    "number": idx + 1,
+                    "question": q.question,
+                    "chosen": q.options[chosen_idx],
+                    "correct": q.options[q.correct_index],
+                    "concept_tag": q.concept_tag,
+                    "is_correct": is_correct,
+                    "feedback": feedback_by_idx.get(idx),
+                }
+            )
+
+        pct = round((correct_count / max(total, 1)) * 100.0, 1)
+        save_quiz_attempt(
+            topic=quiz.topic,
+            difficulty=quiz.difficulty,
+            language=quiz.language,
+            score=correct_count,
+            total_questions=total,
+            weak_concepts=weak_concepts,
+        )
+
+        st.session_state.quiz_results = {
+            "score": correct_count,
+            "total": total,
+            "pct": pct,
+            "language": quiz.language,
+            "items": detailed_items,
+        }
+        st.rerun()
+
+    results = st.session_state.get("quiz_results")
+    if results is not None:
+        _render_quiz_results(results)
+
+
+def _render_quiz_results(results: dict[str, object]) -> None:
+    """Display quiz score metrics and per-question personalized coaching."""
+    st.divider()
+    st.markdown("### Evaluation Results")
+
+    score = int(results["score"])  # type: ignore[arg-type]
+    total = int(results["total"])  # type: ignore[arg-type]
+    pct = float(results["pct"])  # type: ignore[arg-type]
+    wrong_count = total - score
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Score", f"{score} / {total}")
+    m2.metric("Accuracy", f"{pct}%")
+    m3.metric("Correct", score)
+    m4.metric("Needs Review", wrong_count)
+
+    if pct >= 80:
+        st.success("Great mastery! Your quiz score has been saved to your dashboard.")
+    elif pct >= 50:
+        st.info("Good progress! Review the missed concepts below to strengthen your score.")
+    else:
+        st.warning("Let's reinforce these concepts—read the personalized coaching below.")
+
+    items: list[dict[str, object]] = results["items"]  # type: ignore[assignment]
+    for item in items:
+        if item["is_correct"]:
+            st.success(
+                f"✅ **Q{item['number']}. {item['question']}**\n\n"
+                f"Your answer: **{item['chosen']}** *(Correct — {item['concept_tag']})*"
+            )
+        else:
+            fb: WrongAnswerFeedback | None = item["feedback"]  # type: ignore[assignment]
+            with st.container(border=True):
+                st.error(
+                    f"❌ **Q{item['number']}. {item['question']}** *(Concept: {item['concept_tag']})*"
+                )
+                c1, c2 = st.columns(2)
+                c1.markdown(f"**Your choice:** {item['chosen']}")
+                c2.markdown(f"**Correct answer:** {item['correct']}")
+                if fb is not None:
+                    st.markdown(f"**Why that choice was wrong:** {fb.why_wrong}")
+                    st.markdown(f"**How the concept works:** {fb.correct_concept}")
+                    st.info(f"💡 **How to remember:** {fb.memory_tip}")
