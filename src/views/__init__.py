@@ -4,9 +4,86 @@ from __future__ import annotations
 
 import streamlit as st
 
-from src.database import get_note_by_id, get_uploaded_notes, save_uploaded_note
+from src.database import (
+    get_note_by_id,
+    get_uploaded_notes,
+    save_uploaded_note,
+    save_user_theme,
+)
 from src.document_parser import SUPPORTED_EXTENSIONS, DocumentParseError, parse_uploaded_file
 from src.gemini_client import GeminiClient
+from src.styles import DEFAULT_THEME, THEME_PRESETS
+
+
+def render_color_customizer(user_id: int | None = None) -> None:
+    """Render an end-user colour customiser popover at the top-right corner."""
+    current = st.session_state.get("user_theme", DEFAULT_THEME.copy())
+    with st.popover("🎨 Customise Colours", use_container_width=True):
+        st.markdown("**Personalise Software & Dashboard Colours**")
+        preset_names = [*THEME_PRESETS.keys(), "Custom"]
+        saved_preset = current.get("preset_name", "Indigo & Teal")
+        preset_idx = preset_names.index(saved_preset) if saved_preset in preset_names else 0
+
+        chosen_preset = st.selectbox(
+            "Theme Preset",
+            options=preset_names,
+            index=preset_idx,
+            key="theme_preset_select",
+        )
+
+        if chosen_preset != "Custom" and chosen_preset != saved_preset:
+            new_theme = THEME_PRESETS[chosen_preset].copy()
+            st.session_state.user_theme = new_theme
+            if user_id is not None:
+                save_user_theme(user_id=user_id, **new_theme)
+            st.toast(f"Applied {chosen_preset} theme!", icon="🎨")
+            st.rerun()
+
+        c1, c2 = st.columns(2)
+        p_col = c1.color_picker(
+            "Primary",
+            value=current["primary_color"],
+            key="picker_primary",
+        )
+        s_col = c2.color_picker(
+            "Accent",
+            value=current["secondary_color"],
+            key="picker_secondary",
+        )
+        c3, c4 = st.columns(2)
+        b_col = c3.color_picker(
+            "Background",
+            value=current["bg_color"],
+            key="picker_bg",
+        )
+        sb_col = c4.color_picker(
+            "Sidebar",
+            value=current["sidebar_color"],
+            key="picker_sidebar",
+        )
+
+        act1, act2 = st.columns(2)
+        if act1.button("Apply", type="primary", use_container_width=True, key="apply_theme_btn"):
+            custom_theme = {
+                "preset_name": "Custom",
+                "primary_color": p_col,
+                "secondary_color": s_col,
+                "bg_color": b_col,
+                "sidebar_color": sb_col,
+            }
+            st.session_state.user_theme = custom_theme
+            if user_id is not None:
+                save_user_theme(user_id=user_id, **custom_theme)
+            st.toast("Custom colours saved!", icon="🎨")
+            st.rerun()
+
+        if act2.button("Reset", use_container_width=True, key="reset_theme_btn"):
+            reset_theme = DEFAULT_THEME.copy()
+            st.session_state.user_theme = reset_theme
+            if user_id is not None:
+                save_user_theme(user_id=user_id, **reset_theme)
+            st.toast("Reset to default colours.", icon="🔄")
+            st.rerun()
 
 
 def render_study_material_panel(

@@ -18,12 +18,17 @@ from src.database import (
 )
 
 
+from src.styles import DEFAULT_THEME
+
+
 def render_dashboard_view(user_id: int = 1) -> None:
     """Render metrics, performance charts, weak topics, and study materials."""
     st.subheader("Learning Progress Dashboard")
     st.caption("Track your uploaded study notes, studied topics, quiz scores, and weak areas.")
 
     summary = get_dashboard_summary(user_id=user_id)
+    theme_cfg = st.session_state.get("user_theme", DEFAULT_THEME)
+    chart_color = theme_cfg.get("primary_color", DEFAULT_THEME["primary_color"])
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Topics Learned", summary["total_topics_learned"])
@@ -49,7 +54,7 @@ def render_dashboard_view(user_id: int = 1) -> None:
                     lambda row: f"#{row['id']} {row['topic'][:18]}", axis=1
                 )
                 chart_df = ordered.set_index("label")[["percentage"]]
-                st.bar_chart(chart_df)
+                st.bar_chart(chart_df, color=chart_color)
 
             with weak_col:
                 st.markdown("#### Weak Topics to Review (< 80%)")

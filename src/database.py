@@ -87,6 +87,19 @@ def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                user_id INTEGER PRIMARY KEY,
+                preset_name TEXT NOT NULL,
+                primary_color TEXT NOT NULL,
+                secondary_color TEXT NOT NULL,
+                bg_color TEXT NOT NULL,
+                sidebar_color TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
         # Safe schema migration for pre-existing databases without user_id.
         for table in ("topics_studied", "quiz_attempts", "uploaded_notes"):
             cols = {
@@ -168,6 +181,56 @@ def update_user_password(
             (new_password_hash, user_id),
         )
         return cursor.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# User Theme Preferences CRUD
+# ---------------------------------------------------------------------------
+
+def save_user_theme(
+    *,
+    user_id: int,
+    preset_name: str,
+    primary_color: str,
+    secondary_color: str,
+    bg_color: str,
+    sidebar_color: str,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> None:
+    """Persist an end-user's custom colour theme in SQLite."""
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO user_preferences (
+                user_id, preset_name, primary_color, secondary_color,
+                bg_color, sidebar_color, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                preset_name = excluded.preset_name,
+                primary_color = excluded.primary_color,
+                secondary_color = excluded.secondary_color,
+                bg_color = excluded.bg_color,
+                sidebar_color = excluded.sidebar_color,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, preset_name, primary_color, secondary_color, bg_color, sidebar_color, _utc_now()),
+        )
+
+
+def get_user_theme(
+    user_id: int,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> dict[str, str] | None:
+    """Fetch saved theme colours for a user, if any."""
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT preset_name, primary_color, secondary_color, bg_color, sidebar_color "
+            "FROM user_preferences WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    return dict(row) if row is not None else None
 
 
 # ---------------------------------------------------------------------------

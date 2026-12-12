@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
-from src.database import get_dashboard_summary, init_db
+from src.database import get_dashboard_summary, get_user_theme, init_db
 from src.gemini_client import DEFAULT_MODEL, GeminiClient, GeminiConfigError, has_valid_api_key
-from src.styles import inject_aesthetic_theme
+from src.styles import DEFAULT_THEME, inject_aesthetic_theme
+from src.views import render_color_customizer
 from src.views.auth import render_auth_view
 from src.views.dashboard import render_dashboard_view
 from src.views.quiz import render_quiz_view
@@ -30,6 +33,8 @@ def _init_session_state() -> None:
     """Initialize shared Streamlit session state keys."""
     defaults = {
         "current_user": None,
+        "user_theme": DEFAULT_THEME.copy(),
+        "theme_loaded_for_user": None,
         "recovery_identifier": "",
         "recovery_question": "",
         "nav_page": "Smart AI Tutor",
@@ -61,6 +66,8 @@ def _load_gemini_client() -> GeminiClient:
 def _sign_out() -> None:
     """Clear active user session cleanly."""
     st.session_state.current_user = None
+    st.session_state.theme_loaded_for_user = None
+    st.session_state.user_theme = DEFAULT_THEME.copy()
     st.session_state.active_note_id = 0
     st.session_state.active_note_name = ""
     st.session_state.active_notes_text = ""
@@ -76,17 +83,30 @@ def main() -> None:
     """Run the Shiksha Setu AI 2.0 Streamlit application."""
     init_db()
     _init_session_state()
-    inject_aesthetic_theme()
 
-    st.markdown(
-        """
-        <div class="shiksha-banner">
-            <h1>🎓 Shiksha Setu AI 2.0</h1>
-            <p>Learn in Your Language. Understand Your Way.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    current_user = st.session_state.get("current_user")
+    user_id = int(current_user["id"]) if current_user is not None else None
+    if user_id is not None and st.session_state.get("theme_loaded_for_user") != user_id:
+        saved_theme = get_user_theme(user_id)
+        if saved_theme is not None:
+            st.session_state.user_theme = saved_theme
+        st.session_state.theme_loaded_for_user = user_id
+
+    inject_aesthetic_theme(st.session_state.get("user_theme"))
+
+    header_left, header_right = st.columns([4.6, 1.4], vertical_alignment="top")
+    with header_left:
+        st.markdown(
+            """
+            <div class="shiksha-banner">
+                <h1>🎓 Shiksha Setu AI 2.0</h1>
+                <p>Learn in Your Language. Understand Your Way.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with header_right:
+        render_color_customizer(user_id=user_id)
 
     client: GeminiClient | None = None
     if has_valid_api_key():
@@ -100,12 +120,11 @@ def main() -> None:
             "(copy `.env.example`) and add `GEMINI_API_KEY=your_api_key_here`, then refresh."
         )
 
-    current_user = st.session_state.get("current_user")
     if current_user is None:
         render_auth_view()
         return
 
-    user_id = int(current_user["id"])
+    assert user_id is not None
 
     with st.sidebar:
         st.markdown(f"### 👋 {current_user['full_name']}")
@@ -126,8 +145,13 @@ def main() -> None:
             st.session_state.nav_page = selected_page
             st.toast(f"Opened {selected_page}", icon="✨")
 
-        if st.session_state.get("active_note_name"):
-            st.info(f"Active Notes: **{st.session_state.active_note_name}**")
+        active_note = st.session_state.get("active_note_name", "")
+        if active_note:
+            safe_note = html.escape(str(active_note))
+            st.markdown(
+                f"<div class='sidebar-glass-pill'>📄 <strong>Active Notes:</strong><br>{safe_note}</div>",
+                unsafe_allow_html=True,
+            )
 
         st.divider()
         summary = get_dashboard_summary(user_id=user_id)
@@ -138,9 +162,15 @@ def main() -> None:
 
         st.divider()
         if client is not None:
-            st.success("AI Tutor Connected")
+            st.markdown(
+                "<div class='sidebar-glass-pill'>🟢 <strong>AI Tutor Connected</strong></div>",
+                unsafe_allow_html=True,
+            )
         else:
-            st.error("API Key Missing (.env)")
+            st.markdown(
+                "<div class='sidebar-glass-pill'>⚠️ <strong>API Key Missing (.env)</strong></div>",
+                unsafe_allow_html=True,
+            )
 
     if selected_page == "Smart AI Tutor":
         render_tutor_view(client, user_id=user_id)

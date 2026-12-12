@@ -30,11 +30,13 @@ from src.database import (
     get_quiz_attempts,
     get_topics_studied,
     get_uploaded_notes,
+    get_user_theme,
     init_db,
     log_topic_studied,
     reset_all_progress,
     save_quiz_attempt,
     save_uploaded_note,
+    save_user_theme,
     update_topic_notes,
 )
 from src.document_parser import DocumentParseError, parse_uploaded_file
@@ -166,6 +168,18 @@ class DatabaseTests(unittest.TestCase):
             self.assertTrue(delete_uploaded_note(note_id, db_path=db_path))
             self.assertTrue(delete_quiz_attempt(quiz_id, db_path=db_path))
             self.assertTrue(delete_topic_studied(topic_id, db_path=db_path))
+            save_user_theme(
+                user_id=1,
+                preset_name="Custom",
+                primary_color="#BE185D",
+                secondary_color="#D97706",
+                bg_color="#FDF8F4",
+                sidebar_color="#3B0764",
+                db_path=db_path,
+            )
+            saved_theme = get_user_theme(1, db_path=db_path)
+            self.assertIsNotNone(saved_theme)
+            self.assertEqual(saved_theme["primary_color"], "#BE185D")
             reset_all_progress(db_path=db_path)
             self.assertTrue(get_uploaded_notes(db_path=db_path).empty)
 
