@@ -15,75 +15,112 @@ from src.gemini_client import GeminiClient
 from src.styles import DEFAULT_THEME, THEME_PRESETS
 
 
+def sync_theme_state(theme_dict: dict[str, str]) -> None:
+    """Synchronize user_theme and all theme-picker widget keys in session state."""
+    clean = {**DEFAULT_THEME, **theme_dict}
+    st.session_state.user_theme = clean
+    st.session_state.theme_preset_select = clean["preset_name"]
+    st.session_state.picker_primary = clean["primary_color"]
+    st.session_state.picker_secondary = clean["secondary_color"]
+    st.session_state.picker_bg = clean["bg_color"]
+    st.session_state.picker_sidebar = clean["sidebar_color"]
+
+
+def _on_preset_change(user_id: int | None) -> None:
+    """Apply a theme preset immediately across all widgets and SQLite."""
+    chosen = st.session_state.get("theme_preset_select", DEFAULT_THEME["preset_name"])
+    if chosen in THEME_PRESETS:
+        new_theme = THEME_PRESETS[chosen].copy()
+        sync_theme_state(new_theme)
+        if user_id is not None:
+            save_user_theme(user_id=user_id, **new_theme)
+        st.toast(f"Theme changed to {chosen}!", icon="🎨")
+
+
+def _on_color_picker_change(user_id: int | None) -> None:
+    """Apply custom picked colours immediately across the whole software."""
+    custom_theme = {
+        "preset_name": "Custom",
+        "primary_color": st.session_state.get("picker_primary", DEFAULT_THEME["primary_color"]),
+        "secondary_color": st.session_state.get("picker_secondary", DEFAULT_THEME["secondary_color"]),
+        "bg_color": st.session_state.get("picker_bg", DEFAULT_THEME["bg_color"]),
+        "sidebar_color": st.session_state.get("picker_sidebar", DEFAULT_THEME["sidebar_color"]),
+    }
+    sync_theme_state(custom_theme)
+    if user_id is not None:
+        save_user_theme(user_id=user_id, **custom_theme)
+    st.toast("Software colours updated!", icon="🎨")
+
+
+def _on_reset_theme(user_id: int | None) -> None:
+    """Reset theme to the default Indigo & Teal palette."""
+    reset_theme = DEFAULT_THEME.copy()
+    sync_theme_state(reset_theme)
+    if user_id is not None:
+        save_user_theme(user_id=user_id, **reset_theme)
+    st.toast("Reset to default colours.", icon="🔄")
+
+
 def render_color_customizer(user_id: int | None = None) -> None:
     """Render an end-user colour customiser popover at the top-right corner."""
     current = st.session_state.get("user_theme", DEFAULT_THEME.copy())
+    for widget_key, theme_key in (
+        ("theme_preset_select", "preset_name"),
+        ("picker_primary", "primary_color"),
+        ("picker_secondary", "secondary_color"),
+        ("picker_bg", "bg_color"),
+        ("picker_sidebar", "sidebar_color"),
+    ):
+        if widget_key not in st.session_state:
+            st.session_state[widget_key] = current.get(theme_key, DEFAULT_THEME[theme_key])
+
     with st.popover("🎨 Customise Colours", use_container_width=True):
         st.markdown("**Personalise Software & Dashboard Colours**")
+        st.caption("Pick a preset or any custom colour below—changes apply immediately.")
         preset_names = [*THEME_PRESETS.keys(), "Custom"]
-        saved_preset = current.get("preset_name", "Indigo & Teal")
-        preset_idx = preset_names.index(saved_preset) if saved_preset in preset_names else 0
 
-        chosen_preset = st.selectbox(
+        st.selectbox(
             "Theme Preset",
             options=preset_names,
-            index=preset_idx,
             key="theme_preset_select",
+            on_change=_on_preset_change,
+            args=(user_id,),
         )
-
-        if chosen_preset != "Custom" and chosen_preset != saved_preset:
-            new_theme = THEME_PRESETS[chosen_preset].copy()
-            st.session_state.user_theme = new_theme
-            if user_id is not None:
-                save_user_theme(user_id=user_id, **new_theme)
-            st.toast(f"Applied {chosen_preset} theme!", icon="🎨")
-            st.rerun()
 
         c1, c2 = st.columns(2)
-        p_col = c1.color_picker(
+        c1.color_picker(
             "Primary",
-            value=current["primary_color"],
             key="picker_primary",
+            on_change=_on_color_picker_change,
+            args=(user_id,),
         )
-        s_col = c2.color_picker(
+        c2.color_picker(
             "Accent",
-            value=current["secondary_color"],
             key="picker_secondary",
+            on_change=_on_color_picker_change,
+            args=(user_id,),
         )
         c3, c4 = st.columns(2)
-        b_col = c3.color_picker(
+        c3.color_picker(
             "Background",
-            value=current["bg_color"],
             key="picker_bg",
+            on_change=_on_color_picker_change,
+            args=(user_id,),
         )
-        sb_col = c4.color_picker(
+        c4.color_picker(
             "Sidebar",
-            value=current["sidebar_color"],
             key="picker_sidebar",
+            on_change=_on_color_picker_change,
+            args=(user_id,),
         )
 
-        act1, act2 = st.columns(2)
-        if act1.button("Apply", type="primary", use_container_width=True, key="apply_theme_btn"):
-            custom_theme = {
-                "preset_name": "Custom",
-                "primary_color": p_col,
-                "secondary_color": s_col,
-                "bg_color": b_col,
-                "sidebar_color": sb_col,
-            }
-            st.session_state.user_theme = custom_theme
-            if user_id is not None:
-                save_user_theme(user_id=user_id, **custom_theme)
-            st.toast("Custom colours saved!", icon="🎨")
-            st.rerun()
-
-        if act2.button("Reset", use_container_width=True, key="reset_theme_btn"):
-            reset_theme = DEFAULT_THEME.copy()
-            st.session_state.user_theme = reset_theme
-            if user_id is not None:
-                save_user_theme(user_id=user_id, **reset_theme)
-            st.toast("Reset to default colours.", icon="🔄")
-            st.rerun()
+        st.button(
+            "Reset to Default Theme",
+            use_container_width=True,
+            key="reset_theme_btn",
+            on_click=_on_reset_theme,
+            args=(user_id,),
+        )
 
 
 def render_study_material_panel(

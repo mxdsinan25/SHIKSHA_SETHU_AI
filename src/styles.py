@@ -66,7 +66,7 @@ def _rgba(hex_color: str, alpha: float) -> str:
 
 
 def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
-    """Inject layered textures, custom colours, and click animations."""
+    """Inject full-software theme CSS, layered textures, and click animations."""
     cfg = {**DEFAULT_THEME, **(theme_colors or {})}
     primary = cfg["primary_color"]
     secondary = cfg["secondary_color"]
@@ -78,18 +78,28 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
 
     main_text = "#F8FAFC" if bg_dark else "#1E1B4B"
     muted_text = "#CBD5E1" if bg_dark else "#475569"
-    card_bg = "rgba(15, 23, 42, 0.72)" if bg_dark else "rgba(255, 255, 255, 0.84)"
-    tab_bg = "rgba(30, 41, 59, 0.65)" if bg_dark else "rgba(255, 255, 255, 0.65)"
-    secondary_btn_bg = "rgba(30, 41, 59, 0.85)" if bg_dark else "rgba(255, 255, 255, 0.90)"
+    card_bg = "rgba(15, 23, 42, 0.78)" if bg_dark else "rgba(255, 255, 255, 0.86)"
+    input_bg = "rgba(30, 41, 59, 0.85)" if bg_dark else "rgba(255, 255, 255, 0.94)"
+    tab_bg = "rgba(30, 41, 59, 0.70)" if bg_dark else "rgba(255, 255, 255, 0.70)"
+    secondary_btn_bg = "rgba(30, 41, 59, 0.88)" if bg_dark else "rgba(255, 255, 255, 0.92)"
+    popover_bg = "#1E293B" if bg_dark else "#FFFFFF"
     grid_dot = "rgba(255, 255, 255, 0.08)" if bg_dark else _rgba(primary, 0.09)
 
     sb_text = "#EEF2FF" if sidebar_dark else "#0F172A"
-    sb_card_bg = "rgba(255, 255, 255, 0.08)" if sidebar_dark else "rgba(15, 23, 42, 0.06)"
-    sb_border = "rgba(255, 255, 255, 0.16)" if sidebar_dark else "rgba(15, 23, 42, 0.14)"
-    sb_hover_bg = "rgba(255, 255, 255, 0.16)" if sidebar_dark else "rgba(15, 23, 42, 0.10)"
+    sb_card_bg = "rgba(255, 255, 255, 0.10)" if sidebar_dark else "rgba(15, 23, 42, 0.06)"
+    sb_border = "rgba(255, 255, 255, 0.18)" if sidebar_dark else "rgba(15, 23, 42, 0.16)"
+    sb_hover_bg = "rgba(255, 255, 255, 0.18)" if sidebar_dark else "rgba(15, 23, 42, 0.12)"
 
     css = f"""
 <style>
+    /* Override Streamlit global theme CSS variables across the entire software */
+    :root, .stApp {{
+        --primary-color: {primary};
+        --background-color: {bg};
+        --secondary-background-color: {_rgba(primary, 0.08)};
+        --text-color: {main_text};
+    }}
+
     @keyframes fadeSlideUp {{
         0% {{ opacity: 0; transform: translateY(10px) scale(0.992); }}
         100% {{ opacity: 1; transform: translateY(0) scale(1); }}
@@ -106,24 +116,25 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
         100% {{ opacity: 1; transform: scale(1); }}
     }}
 
-    /* Textured background canvas reacting to user's selected colours */
+    /* Full-canvas background + textured dot-matrix and diagonal weave */
+    .stApp,
     [data-testid="stAppViewContainer"] {{
-        background-color: {bg};
-        color: {main_text};
+        background-color: {bg} !important;
+        color: {main_text} !important;
         background-image:
-            radial-gradient(circle at 12% 14%, {_rgba(primary, 0.10)} 0%, transparent 40%),
-            radial-gradient(circle at 88% 18%, {_rgba(secondary, 0.10)} 0%, transparent 38%),
-            radial-gradient(circle at 75% 88%, {_rgba(primary, 0.06)} 0%, transparent 42%),
+            radial-gradient(circle at 12% 14%, {_rgba(primary, 0.12)} 0%, transparent 42%),
+            radial-gradient(circle at 88% 18%, {_rgba(secondary, 0.12)} 0%, transparent 40%),
+            radial-gradient(circle at 75% 88%, {_rgba(primary, 0.07)} 0%, transparent 44%),
             radial-gradient({grid_dot} 1px, transparent 1px),
             repeating-linear-gradient(
                 135deg,
-                {_rgba(primary, 0.022)} 0px,
-                {_rgba(primary, 0.022)} 1px,
+                {_rgba(primary, 0.024)} 0px,
+                {_rgba(primary, 0.024)} 1px,
                 transparent 1px,
                 transparent 14px
-            );
-        background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px, 28px 28px;
-        background-attachment: fixed;
+            ) !important;
+        background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px, 28px 28px !important;
+        background-attachment: fixed !important;
     }}
 
     [data-testid="stMainBlockContainer"] {{
@@ -136,7 +147,9 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     [data-testid="stMainBlockContainer"] h3,
     [data-testid="stMainBlockContainer"] h4,
     [data-testid="stMainBlockContainer"] p,
-    [data-testid="stMainBlockContainer"] label {{
+    [data-testid="stMainBlockContainer"] span,
+    [data-testid="stMainBlockContainer"] label,
+    [data-testid="stMainBlockContainer"] li {{
         color: {main_text};
     }}
 
@@ -153,9 +166,9 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     /* Textured customisable sidebar */
     [data-testid="stSidebar"] {{
         background:
-            radial-gradient(circle at 20% 10%, {_rgba(secondary, 0.20)} 0%, transparent 48%),
-            radial-gradient(circle at 85% 85%, {_rgba(primary, 0.22)} 0%, transparent 48%),
-            linear-gradient(175deg, {sidebar} 0%, {_rgba(sidebar, 0.94)} 100%);
+            radial-gradient(circle at 20% 10%, {_rgba(secondary, 0.22)} 0%, transparent 48%),
+            radial-gradient(circle at 85% 85%, {_rgba(primary, 0.24)} 0%, transparent 48%),
+            linear-gradient(175deg, {sidebar} 0%, {_rgba(sidebar, 0.94)} 100%) !important;
         border-right: 1px solid {sb_border};
     }}
 
@@ -192,7 +205,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
         backdrop-filter: blur(6px);
     }}
 
-    /* Animated sidebar navigation pills */
+    /* Animated sidebar navigation pills + active accent */
     [data-testid="stSidebar"] [role="radiogroup"] label {{
         background: {sb_card_bg};
         border: 1px solid {sb_border};
@@ -207,13 +220,20 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
 
     [data-testid="stSidebar"] [role="radiogroup"] label:hover {{
         background: {sb_hover_bg};
-        border-color: {_rgba(secondary, 0.65)};
+        border-color: {_rgba(secondary, 0.75)};
         transform: translateX(4px);
     }}
 
     [data-testid="stSidebar"] [role="radiogroup"] label:active {{
         transform: scale(0.96) translateX(2px);
-        background: {_rgba(secondary, 0.30)};
+        background: {_rgba(secondary, 0.32)};
+    }}
+
+    /* Radio & Checkbox accent colours across software */
+    [data-testid="stRadio"] input:checked + div,
+    [data-testid="stCheckbox"] input:checked + div {{
+        background-color: {primary} !important;
+        border-color: {primary} !important;
     }}
 
     /* Animated hero banner using user's selected gradient */
@@ -227,7 +247,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
         padding: 1.15rem 1.55rem;
         border-radius: 16px;
         margin-bottom: 1rem;
-        box-shadow: 0 12px 28px -8px {_rgba(primary, 0.32)};
+        box-shadow: 0 12px 28px -8px {_rgba(primary, 0.34)};
         border: 1px solid rgba(255, 255, 255, 0.18);
     }}
 
@@ -258,11 +278,13 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
         color: #EEF2FF !important;
     }}
 
-    /* Frosted glass card containers */
-    [data-testid="stVerticalBlockBorderWrapper"] {{
+    /* Frosted glass card containers, charts, tables & expanders */
+    [data-testid="stVerticalBlockBorderWrapper"],
+    [data-testid="stExpander"],
+    [data-testid="stDataFrame"] {{
         background: {card_bg};
         backdrop-filter: blur(10px);
-        border: 1px solid {_rgba(primary, 0.16)};
+        border: 1px solid {_rgba(primary, 0.18)} !important;
         border-radius: 14px !important;
         box-shadow: 0 6px 20px -6px {_rgba(primary, 0.10)};
         animation: fadeSlideUp 0.35s ease-out;
@@ -270,14 +292,47 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     }}
 
     [data-testid="stVerticalBlockBorderWrapper"]:hover {{
-        border-color: {_rgba(primary, 0.30)};
-        box-shadow: 0 10px 26px -8px {_rgba(primary, 0.16)};
+        border-color: {_rgba(primary, 0.34)} !important;
+        box-shadow: 0 10px 26px -8px {_rgba(primary, 0.18)};
+    }}
+
+    /* Theme-aware inputs, textareas, and selectboxes */
+    [data-baseweb="input"] > div,
+    [data-baseweb="textarea"] > div,
+    [data-baseweb="select"] > div {{
+        background-color: {input_bg} !important;
+        border-color: {_rgba(primary, 0.25)} !important;
+        color: {main_text} !important;
+        border-radius: 10px !important;
+    }}
+
+    [data-baseweb="input"] input,
+    [data-baseweb="textarea"] textarea,
+    [data-baseweb="select"] span {{
+        color: {main_text} !important;
+    }}
+
+    [data-baseweb="input"]:focus-within > div,
+    [data-baseweb="textarea"]:focus-within > div,
+    [data-baseweb="select"]:focus-within > div {{
+        border-color: {primary} !important;
+        box-shadow: 0 0 0 2px {_rgba(primary, 0.20)} !important;
+    }}
+
+    /* Popover customiser panel styling */
+    [data-testid="stPopoverBody"] {{
+        background: {popover_bg} !important;
+        border: 1px solid {_rgba(primary, 0.26)} !important;
+        border-radius: 14px !important;
+        box-shadow: 0 18px 40px -10px {_rgba(primary, 0.28)} !important;
+        color: {main_text} !important;
     }}
 
     /* Metric cards with pop-in & hover lift */
     [data-testid="stMainBlockContainer"] [data-testid="stMetric"] {{
         background: {card_bg};
-        border: 1px solid {_rgba(primary, 0.16)};
+        border: 1px solid {_rgba(primary, 0.18)};
+        border-top: 3px solid {primary};
         border-radius: 14px;
         padding: 0.85rem 1rem;
         box-shadow: 0 4px 14px -4px {_rgba(primary, 0.10)};
@@ -289,8 +344,8 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
 
     [data-testid="stMainBlockContainer"] [data-testid="stMetric"]:hover {{
         transform: translateY(-3px);
-        border-color: {_rgba(secondary, 0.45)};
-        box-shadow: 0 10px 22px -6px {_rgba(secondary, 0.20)};
+        border-color: {_rgba(secondary, 0.50)};
+        box-shadow: 0 10px 22px -6px {_rgba(secondary, 0.22)};
     }}
 
     /* Tactile click ripple + spring press on EVERY button & popover trigger */
@@ -336,20 +391,25 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
         background: linear-gradient(135deg, {primary} 0%, {secondary} 100%) !important;
         border: none !important;
         color: #FFFFFF !important;
-        box-shadow: 0 6px 16px -4px {_rgba(primary, 0.40)};
+        box-shadow: 0 6px 16px -4px {_rgba(primary, 0.42)};
+    }}
+
+    .stButton > button[kind="primary"] *,
+    [data-testid="stFormSubmitButton"] > button[kind="primary"] * {{
+        color: #FFFFFF !important;
     }}
 
     .stButton > button[kind="primary"]:hover,
     [data-testid="stFormSubmitButton"] > button[kind="primary"]:hover {{
         transform: translateY(-2px);
-        box-shadow: 0 10px 22px -4px {_rgba(secondary, 0.45)};
+        box-shadow: 0 10px 22px -4px {_rgba(secondary, 0.46)};
     }}
 
     .stButton > button[kind="secondary"],
     [data-testid="stFormSubmitButton"] > button[kind="secondary"],
     [data-testid="stPopover"] > button {{
         background: {secondary_btn_bg} !important;
-        border: 1px solid {_rgba(primary, 0.26)} !important;
+        border: 1px solid {_rgba(primary, 0.28)} !important;
         color: {main_text} !important;
     }}
 
@@ -358,7 +418,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     [data-testid="stPopover"] > button:hover {{
         transform: translateY(-2px);
         border-color: {primary} !important;
-        box-shadow: 0 6px 14px -4px {_rgba(primary, 0.22)};
+        box-shadow: 0 6px 14px -4px {_rgba(primary, 0.24)};
     }}
 
     [data-testid="stSidebar"] .stButton > button {{
@@ -369,7 +429,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
 
     [data-testid="stSidebar"] .stButton > button:hover {{
         background: {sb_hover_bg} !important;
-        border-color: {_rgba(secondary, 0.70)} !important;
+        border-color: {_rgba(secondary, 0.75)} !important;
     }}
 
     .stButton > button:active,
@@ -379,13 +439,17 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
         transform: scale(0.95) translateY(0px) !important;
     }}
 
-    /* Animated tabs */
+    /* Animated tabs + active underline indicator */
     [data-baseweb="tab-list"] {{
         gap: 0.4rem;
         background: {tab_bg};
         padding: 0.35rem;
         border-radius: 12px;
-        border: 1px solid {_rgba(primary, 0.14)};
+        border: 1px solid {_rgba(primary, 0.16)};
+    }}
+
+    [data-baseweb="tab-highlight"] {{
+        background-color: {primary} !important;
     }}
 
     [data-baseweb="tab"] {{
@@ -411,14 +475,14 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     /* File uploader dropzone */
     [data-testid="stFileUploaderDropzone"] {{
         background: {card_bg} !important;
-        border: 1.5px dashed {_rgba(primary, 0.38)} !important;
+        border: 1.5px dashed {_rgba(primary, 0.40)} !important;
         border-radius: 12px !important;
         transition: border-color 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease !important;
     }}
 
     [data-testid="stFileUploaderDropzone"]:hover {{
         border-color: {secondary} !important;
-        box-shadow: 0 6px 18px -6px {_rgba(secondary, 0.24)};
+        box-shadow: 0 6px 18px -6px {_rgba(secondary, 0.26)};
         transform: translateY(-1px);
     }}
 
@@ -429,7 +493,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     /* Radio options click animation */
     [data-testid="stMainBlockContainer"] [role="radiogroup"] label {{
         background: {card_bg};
-        border: 1px solid {_rgba(primary, 0.14)};
+        border: 1px solid {_rgba(primary, 0.16)};
         border-radius: 10px;
         padding: 0.45rem 0.75rem;
         margin-bottom: 0.35rem;
@@ -437,7 +501,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
     }}
 
     [data-testid="stMainBlockContainer"] [role="radiogroup"] label:hover {{
-        border-color: {_rgba(primary, 0.42)};
+        border-color: {_rgba(primary, 0.45)};
         background: {_rgba(primary, 0.08)};
         transform: translateX(3px);
     }}
@@ -448,8 +512,7 @@ def inject_aesthetic_theme(theme_colors: dict[str, str] | None = None) -> None:
 
     /* Alerts & chat messages smooth entrance */
     [data-testid="stAlert"],
-    [data-testid="stChatMessage"],
-    [data-testid="stExpander"] {{
+    [data-testid="stChatMessage"] {{
         animation: fadeSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1);
         border-radius: 12px !important;
     }}
