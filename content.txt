@@ -1,0 +1,210 @@
+
+📚 Shiksha Setu AI 2.0
+
+Learn in Your Language. Understand Your Way.
+
+An AI-powered personalized learning assistant built using Python, Streamlit, and Google Gemini API.
+
+---
+
+🚀 Overview
+
+Shiksha Setu AI 2.0 is an intelligent educational platform designed to make learning easier, more accessible, and personalized for students.
+
+It uses Google's Gemini AI to explain complex academic concepts in simple language, generate topic-based quizzes, evaluate student performance, and provide personalized feedback.
+
+Our goal is to bridge the learning gap through artificial intelligence and regional language support.
+
+🎯 Problem Statement
+
+Many students face difficulties understanding complex academic concepts because of:
+
+- Language barriers.
+- Different learning speeds and abilities.
+- Limited access to personalized guidance.
+- Lack of interactive practice and immediate feedback.
+
+Traditional learning methods cannot always address the individual needs of every student.
+
+💡 Our Solution
+
+Shiksha Setu AI 2.0 provides a personalized AI learning environment where students can learn concepts, practice questions, identify mistakes, and improve their understanding.
+
+✨ Key Features
+
+1. 🤖 AI-Powered Smart Tutor
+
+- Explains academic topics in simple language.
+- Adapts explanations to the student's learning level.
+- Provides definitions, examples, important points, and summaries.
+
+2. 🌐 Regional Language Support
+
+- Supports learning in English, Kannada, and Hindi.
+- Makes academic concepts easier to understand.
+
+3. 📝 AI Quiz Generator
+
+- Automatically generates topic-based multiple-choice questions.
+- Supports different difficulty levels.
+- Provides interactive learning practice.
+
+4. 🎯 Smart Answer Evaluation
+
+- Automatically checks student answers.
+- Calculates quiz scores.
+- Identifies incorrect answers.
+
+5. 🧠 Personalized AI Feedback
+
+- Explains why an answer is incorrect.
+- Provides suggestions for improvement.
+- Helps students understand their mistakes.
+
+6. 📊 Learning Progress
+
+- Tracks quiz performance.
+- Identifies weak topics.
+- Encourages continuous improvement.
+
+---
+
+🛠️ Technology Stack
+
+Technology| Purpose
+Python| Core application logic
+Streamlit| Interactive web interface
+Google Gemini API| AI-powered explanations, quizzes and feedback
+Google Gen AI SDK| Gemini API integration
+python-dotenv| Secure API key management
+SQLite / Session State| Learning progress and session data
+
+🧠 Google Gemini API Integration
+
+Google Gemini API is the core intelligence engine of Shiksha Setu AI 2.0.
+
+It is used for:
+
+- Generating personalized academic explanations.
+- Translating and explaining concepts in regional languages.
+- Creating topic-specific quizzes.
+- Generating personalized feedback based on student mistakes.
+
+The application communicates with Gemini through the official Google Gen AI Python SDK.
+
+📂 Project Structure
+
+shiksha_setu_ai/
+│
+├── .env
+├── .gitignore
+├── app.py
+├── ai_service.py
+├── quiz_engine.py
+├── test_gemini.py
+├── requirements.txt
+│
+└── README.md
+
+⚙️ Installation and Setup
+
+Prerequisites
+
+- Python 3.10 or later.
+- Visual Studio Code or another Python IDE.
+- Internet connection.
+- Google Gemini API key.
+
+Step 1: Clone the Repository
+
+git clone YOUR_REPOSITORY_URL
+cd shiksha_setu_ai
+
+Step 2: Create a Virtual Environment
+
+python -m venv venv
+
+Activate it on Windows:
+
+venv\Scripts\activate
+
+Step 3: Install Dependencies
+
+pip install -r requirements.txt
+
+Step 4: Configure Gemini API Key
+
+Create a ".env" file in the project root directory.
+
+Add:
+
+GEMINI_API_KEY=your_actual_api_key
+
+Get an API key from:
+
+https://aistudio.google.com/api-keys
+
+Important: Never upload your ".env" file or expose your API key publicly.
+
+Step 5: Run the Application
+
+streamlit run app.py
+
+The application will open in your default web browser.
+
+---
+
+📦 Requirements
+
+Create a "requirements.txt" file containing:
+
+streamlit
+google-genai
+python-dotenv
+
+---
+
+🎓 Target Users
+
+- School students.
+- College and university students.
+- Students from regional-language backgrounds.
+- Learners preparing for examinations.
+- Anyone seeking personalized academic assistance.
+
+🌍 Expected Impact
+
+Shiksha Setu AI 2.0 aims to:
+
+- Improve conceptual understanding.
+- Reduce language barriers in education.
+- Encourage self-paced learning.
+- Provide accessible personalized guidance.
+- Improve learning outcomes through interactive assessments.
+
+🔮 Future Enhancements
+
+- AI-powered PDF and document learning.
+- Voice-based AI tutoring.
+- Image-based question solving.
+- Personalized study schedules.
+- Advanced learning analytics.
+- Student performance history.
+- Integration with educational platforms.
+
+👥 Team Members
+
+Member| Responsibility
+Member 1| Team Lead & Integration
+Member 2| Frontend Development
+Member 3| Gemini AI Integration
+Member 4| Quiz Engine, Testing & Documentation
+
+🏆 Hackathon Project
+
+Project: Shiksha Setu AI 2.0
+Domain: EdTech
+Framework: Python + Streamlit
+AI Technology: Google Gemini API
+
+---
