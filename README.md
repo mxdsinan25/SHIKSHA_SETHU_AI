@@ -8,7 +8,7 @@ An AI-powered personalized and regional-language learning companion built with *
 
 ## Overview
 
-Many students struggle with technical and academic subjects due to language barriers, rigid explanations, and a lack of feedback on *why* they got a question wrong. **Shiksha Setu AI 2.0** bridges that gap across three integrated modules:
+Many students struggle with technical and academic subjects due to language barriers, rigid explanations, and a lack of feedback on *why* they got a question wrong. **Shiksha Setu AI** bridges that gap across three integrated modules:
 
 1. **Smart AI Tutor & Regional Language Learning** (`src/views/tutor.py`)
    - Upload your own study notes in **PDF (`.pdf`), Word (`.docx`, `.doc`), Text (`.txt`, `.md`), or PowerPoint (`.pptx`)**—or enter any topic directly.
