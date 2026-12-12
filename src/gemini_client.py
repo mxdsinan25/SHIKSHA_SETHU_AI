@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from io import BytesIO
 from typing import Callable, TypeVar
 
 from dotenv import load_dotenv
@@ -111,6 +112,52 @@ class GeminiClient:
     def active_model(self) -> str:
         """Return the model currently succeeding for API calls."""
         return self._active_model
+
+    def extract_text_from_pdf(self, pdf_bytes: bytes, filename: str) -> tuple[str, str]:
+        """Transcribe text, formulas, and diagrams from scanned or image-based PDFs."""
+        ocr_prompt = (
+            f"Read every page of '{filename}' carefully. "
+            "Transcribe all printed or handwritten study notes accurately, preserve headings, "
+            "formulas, and bullet points, and briefly describe any important diagrams, "
+            "graphs, or labeled figures in plain text so a student can study and be quizzed on them. "
+            "Prefix each page clearly as [Page N]."
+        )
+        inline_limit_bytes = 18 * 1024 * 1024
+
+        def _invoke(model_name: str) -> str:
+            if len(pdf_bytes) <= inline_limit_bytes:
+                pdf_part = types.Part.from_bytes(
+                    data=pdf_bytes,
+                    mime_type="application/pdf",
+                )
+                response = self._client.models.generate_content(
+                    model=model_name,
+                    contents=[pdf_part, ocr_prompt],
+                    config=types.GenerateContentConfig(temperature=0.1),
+                )
+            else:
+                uploaded = self._client.files.upload(
+                    file=BytesIO(pdf_bytes),
+                    config={"mime_type": "application/pdf", "display_name": filename},
+                )
+                try:
+                    response = self._client.models.generate_content(
+                        model=model_name,
+                        contents=[uploaded, ocr_prompt],
+                        config=types.GenerateContentConfig(temperature=0.1),
+                    )
+                finally:
+                    if getattr(uploaded, "name", None):
+                        try:
+                            self._client.files.delete(name=uploaded.name)
+                        except Exception:
+                            pass
+
+            if not response.text:
+                raise RuntimeError("Gemini Vision could not extract text from this PDF.")
+            return response.text.strip()
+
+        return self._execute_with_fallback(_invoke)
 
     def generate_explanation(
         self,

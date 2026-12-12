@@ -1,4 +1,4 @@
-"""Multi-format study-notes parser supporting PDF, Word (DOCX/DOC), Text, and PPTX."""
+"""Multi-format study-notes parser supporting all PDFs (text + scanned/image), Word, Text, and PPTX."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Callable
 
 from docx import Document
 from pptx import Presentation
@@ -14,6 +14,9 @@ from pypdf import PdfReader
 
 SUPPORTED_EXTENSIONS = ("pdf", "docx", "doc", "txt", "md", "pptx")
 MAX_EXTRACTED_CHARS = 24000
+MIN_AVG_CHARS_PER_PDF_PAGE = 80
+
+PdfOcrCallback = Callable[[bytes, str], tuple[str, str]]
 
 
 class DocumentParseError(ValueError):
@@ -30,10 +33,17 @@ class ParsedDocument:
     unit_count: int
     unit_label: str
     char_count: int
+    used_ai_vision: bool = False
 
 
-def parse_uploaded_file(file_obj: BinaryIO, filename: str) -> ParsedDocument:
-    """Extract clean study text from PDF, DOCX, DOC, TXT/MD, or PPTX files."""
+def parse_uploaded_file(
+    file_obj: BinaryIO,
+    filename: str,
+    *,
+    pdf_ocr_fn: PdfOcrCallback | None = None,
+    force_pdf_vision: bool = False,
+) -> ParsedDocument:
+    """Extract clean study text from text/image PDF, DOCX, DOC, TXT/MD, or PPTX files."""
     raw_bytes = file_obj.read()
     if not raw_bytes:
         raise DocumentParseError(f"'{filename}' is empty.")
@@ -44,8 +54,14 @@ def parse_uploaded_file(file_obj: BinaryIO, filename: str) -> ParsedDocument:
             f"Unsupported format '.{ext}'. Please upload PDF, DOCX, DOC, TXT, MD, or PPTX."
         )
 
+    used_ai_vision = False
     if ext == "pdf":
-        text, count = _parse_pdf(raw_bytes)
+        text, count, used_ai_vision = _parse_pdf(
+            raw_bytes,
+            filename,
+            pdf_ocr_fn=pdf_ocr_fn,
+            force_vision=force_pdf_vision,
+        )
         unit_label = "pages"
     elif ext == "docx":
         text, count = _parse_docx(raw_bytes)
@@ -63,7 +79,7 @@ def parse_uploaded_file(file_obj: BinaryIO, filename: str) -> ParsedDocument:
     cleaned = _normalize_and_cap(text)
     if not cleaned:
         raise DocumentParseError(
-            f"No readable text found in '{filename}'. If it is a scanned PDF, please use text-based notes."
+            f"No readable content could be extracted from '{filename}'."
         )
 
     return ParsedDocument(
@@ -73,22 +89,74 @@ def parse_uploaded_file(file_obj: BinaryIO, filename: str) -> ParsedDocument:
         unit_count=count,
         unit_label=unit_label,
         char_count=len(cleaned),
+        used_ai_vision=used_ai_vision,
     )
 
 
-def _parse_pdf(raw_bytes: bytes) -> tuple[str, int]:
-    """Extract text page by page from a PDF."""
+def _parse_pdf(
+    raw_bytes: bytes,
+    filename: str,
+    *,
+    pdf_ocr_fn: PdfOcrCallback | None = None,
+    force_vision: bool = False,
+) -> tuple[str, int, bool]:
+    """Extract text from PDFs, automatically falling back to AI Vision for image/scanned PDFs."""
+    pages: list[str] = []
+    page_count = 0
+    has_embedded_images = False
+    pypdf_error: Exception | None = None
+
     try:
         reader = PdfReader(BytesIO(raw_bytes))
+        page_count = len(reader.pages)
+        for idx, page in enumerate(reader.pages, start=1):
+            extracted = (page.extract_text() or "").strip()
+            if extracted:
+                pages.append(f"[Page {idx}]\n{extracted}")
+            if not has_embedded_images:
+                try:
+                    if page.images:
+                        has_embedded_images = True
+                except Exception:
+                    pass
     except Exception as exc:
-        raise DocumentParseError(f"Unable to read PDF file: {exc}") from exc
+        pypdf_error = exc
 
-    pages: list[str] = []
-    for idx, page in enumerate(reader.pages, start=1):
-        extracted = (page.extract_text() or "").strip()
-        if extracted:
-            pages.append(f"[Page {idx}]\n{extracted}")
-    return "\n\n".join(pages), len(reader.pages)
+    extracted_text = "\n\n".join(pages)
+    avg_chars = len(extracted_text) / max(page_count, 1)
+    needs_vision = (
+        force_vision
+        or pypdf_error is not None
+        or not extracted_text.strip()
+        or (has_embedded_images and avg_chars < MIN_AVG_CHARS_PER_PDF_PAGE)
+    )
+
+    if needs_vision:
+        if pdf_ocr_fn is not None:
+            try:
+                vision_text, _ = pdf_ocr_fn(raw_bytes, filename)
+                if vision_text.strip():
+                    return vision_text.strip(), max(page_count, 1), True
+            except Exception as ocr_exc:
+                # If partial text was still readable, return it instead of failing completely.
+                if extracted_text.strip():
+                    return extracted_text, max(page_count, 1), False
+                raise DocumentParseError(
+                    f"AI Vision could not read '{filename}': {ocr_exc}"
+                ) from ocr_exc
+
+        if extracted_text.strip():
+            return extracted_text, max(page_count, 1), False
+
+        if pypdf_error is not None:
+            raise DocumentParseError(f"Unable to read PDF file: {pypdf_error}") from pypdf_error
+
+        raise DocumentParseError(
+            f"'{filename}' appears to be a scanned or image-based PDF. "
+            "Configure a valid GEMINI_API_KEY in .env so AI Vision can read it."
+        )
+
+    return extracted_text, max(page_count, 1), False
 
 
 def _parse_docx(raw_bytes: bytes) -> tuple[str, int]:
@@ -124,7 +192,6 @@ def _parse_doc(raw_bytes: bytes) -> tuple[str, int]:
         lines = [line.strip() for line in stripped.splitlines() if len(line.strip()) > 2]
         return "\n".join(lines), len(lines)
 
-    # Legacy OLE2 binary .doc fallback: extract readable ASCII and UTF-16LE runs.
     if raw_bytes.startswith(b"\xD0\xCF\x11\xE0"):
         ascii_runs = re.findall(rb"[A-Za-z0-9 ,.;:()?!'\"/\-\n]{12,}", raw_bytes)
         decoded_chunks = [

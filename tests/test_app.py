@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from docx import Document
+from PIL import Image, ImageDraw
 from pptx import Presentation
 
 from src.database import (
@@ -84,6 +85,26 @@ class DocumentParserTests(unittest.TestCase):
 
         with self.assertRaises(DocumentParseError):
             parse_uploaded_file(BytesIO(b"abc"), "archive.zip")
+
+    def test_parse_image_pdf_uses_ocr_callback(self) -> None:
+        img = Image.new("RGB", (500, 180), "white")
+        draw = ImageDraw.Draw(img)
+        draw.text((20, 40), "Physics Chapter 2: Concave Mirror", fill="black")
+        pdf_buf = BytesIO()
+        img.save(pdf_buf, format="PDF")
+        pdf_bytes = pdf_buf.getvalue()
+
+        with self.assertRaises(DocumentParseError):
+            parse_uploaded_file(BytesIO(pdf_bytes), "scanned_notes.pdf")
+
+        parsed = parse_uploaded_file(
+            BytesIO(pdf_bytes),
+            "scanned_notes.pdf",
+            pdf_ocr_fn=lambda data, name: (f"[Page 1]\nOCR content from {name}", "gemini-3.5-flash-lite"),
+        )
+        self.assertTrue(parsed.used_ai_vision)
+        self.assertEqual(parsed.file_type, "PDF")
+        self.assertIn("OCR content from scanned_notes.pdf", parsed.text)
 
 
 class DatabaseTests(unittest.TestCase):

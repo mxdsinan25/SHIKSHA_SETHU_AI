@@ -25,7 +25,7 @@ def render_quiz_view(client: GeminiClient | None) -> None:
         "and get detailed coaching on every incorrect answer."
     )
 
-    notes_text, note_name = render_study_material_panel("quiz")
+    notes_text, note_name = render_study_material_panel("quiz", client=client)
 
     col_topic, col_diff, col_lang = st.columns([2, 1, 1])
     with col_topic:

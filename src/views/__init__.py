@@ -6,48 +6,67 @@ import streamlit as st
 
 from src.database import get_note_by_id, get_uploaded_notes, save_uploaded_note
 from src.document_parser import SUPPORTED_EXTENSIONS, DocumentParseError, parse_uploaded_file
+from src.gemini_client import GeminiClient
 
 
-def render_study_material_panel(key_prefix: str) -> tuple[str, str]:
-    """Render an upload/select panel for PDF, Word, Text, or PPTX study notes.
+def render_study_material_panel(
+    key_prefix: str,
+    client: GeminiClient | None = None,
+) -> tuple[str, str]:
+    """Render an upload/select panel for text/image PDF, Word, Text, or PPTX study notes.
 
     Returns (notes_text, source_label).
     """
     with st.container(border=True):
-        st.markdown("#### Study Material (PDF, Word, Text, PowerPoint)")
+        st.markdown("#### Study Material (PDF including Scanned/Images, Word, Text, PowerPoint)")
         upload_col, library_col = st.columns([3, 2])
 
         with upload_col:
             uploaded_file = st.file_uploader(
                 "Upload your notes",
                 type=list(SUPPORTED_EXTENSIONS),
-                help="Supports .pdf, .docx, .doc, .txt, .md, and .pptx files.",
+                help="Supports text & scanned/image .pdf, .docx, .doc, .txt, .md, and .pptx files.",
                 key=f"{key_prefix}_uploader",
                 label_visibility="collapsed",
             )
+            force_vision = st.checkbox(
+                "Also read diagrams & handwritten images in PDF (AI Vision)",
+                value=False,
+                key=f"{key_prefix}_force_vision",
+                help="Scanned/image-only PDFs use AI Vision automatically. Enable this for PDFs that mix typed text with important diagrams.",
+            )
             if uploaded_file is not None:
-                file_sig = f"{uploaded_file.name}:{uploaded_file.size}"
+                file_sig = f"{uploaded_file.name}:{uploaded_file.size}:{force_vision}"
                 if st.session_state.get("last_uploaded_sig") != file_sig:
-                    try:
-                        parsed = parse_uploaded_file(uploaded_file, uploaded_file.name)
-                        note_id = save_uploaded_note(
-                            filename=parsed.filename,
-                            file_type=parsed.file_type,
-                            unit_count=parsed.unit_count,
-                            unit_label=parsed.unit_label,
-                            char_count=parsed.char_count,
-                            content=parsed.text,
-                        )
-                        st.session_state.last_uploaded_sig = file_sig
-                        st.session_state.active_note_id = note_id
-                        st.session_state.active_note_name = parsed.filename
-                        st.session_state.active_notes_text = parsed.text
-                        st.success(
-                            f"Loaded **{parsed.filename}** ({parsed.file_type}, "
-                            f"{parsed.unit_count} {parsed.unit_label}, {parsed.char_count:,} chars)"
-                        )
-                    except DocumentParseError as err:
-                        st.error(str(err))
+                    ocr_fn = client.extract_text_from_pdf if client is not None else None
+                    with st.spinner("Reading study material (running AI Vision if scanned/image PDF)..."):
+                        try:
+                            uploaded_file.seek(0)
+                            parsed = parse_uploaded_file(
+                                uploaded_file,
+                                uploaded_file.name,
+                                pdf_ocr_fn=ocr_fn,
+                                force_pdf_vision=force_vision,
+                            )
+                            note_id = save_uploaded_note(
+                                filename=parsed.filename,
+                                file_type=parsed.file_type,
+                                unit_count=parsed.unit_count,
+                                unit_label=parsed.unit_label,
+                                char_count=parsed.char_count,
+                                content=parsed.text,
+                            )
+                            st.session_state.last_uploaded_sig = file_sig
+                            st.session_state.active_note_id = note_id
+                            st.session_state.active_note_name = parsed.filename
+                            st.session_state.active_notes_text = parsed.text
+                            method_tag = " via AI Vision OCR" if parsed.used_ai_vision else ""
+                            st.success(
+                                f"Loaded **{parsed.filename}** ({parsed.file_type}{method_tag}, "
+                                f"{parsed.unit_count} {parsed.unit_label}, {parsed.char_count:,} chars)"
+                            )
+                        except DocumentParseError as err:
+                            st.error(str(err))
 
         with library_col:
             notes_df = get_uploaded_notes()

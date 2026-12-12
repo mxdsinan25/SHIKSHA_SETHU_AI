@@ -23,7 +23,7 @@ def render_tutor_view(client: GeminiClient | None) -> None:
         "in your preferred language at your own pace."
     )
 
-    notes_text, note_name = render_study_material_panel("tutor")
+    notes_text, note_name = render_study_material_panel("tutor", client=client)
 
     col_topic, col_diff, col_lang = st.columns([2, 1, 1])
     with col_topic:
